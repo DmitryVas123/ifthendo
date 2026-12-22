@@ -46,9 +46,22 @@ RULES: dict[str, Rule] = {
         internal=frozenset({"domain", "application"}),
         external=PURE_STDLIB | {"pathlib", "pydantic", "urllib", "yaml"},
     ),
+    "adapters.env_file": Rule(external=PURE_STDLIB | {"pathlib"}),
+    "adapters.http_actions": Rule(
+        internal=frozenset({"domain", "application"}),
+        external=PURE_STDLIB | {"asyncio", "httpx", "json", "logging"},
+    ),
+    "adapters.local_files": Rule(
+        internal=frozenset({"domain"}), external=PURE_STDLIB | {"pathlib"}
+    ),
+    "adapters.sqlite": Rule(
+        internal=frozenset({"domain", "application"}),
+        external=PURE_STDLIB | {"contextlib", "json", "pathlib", "sqlite3"},
+    ),
+    "adapters.system_clock": Rule(external=PURE_STDLIB),
     "bootstrap": Rule(
         internal=frozenset({"domain", "application", "adapters.*"}),
-        external=PURE_STDLIB | {"os", "pathlib"},
+        external=PURE_STDLIB | {"contextlib", "os", "pathlib"},
     ),
     "cli": Rule(
         internal=frozenset({"", "domain", "application", "bootstrap"}),
@@ -56,7 +69,9 @@ RULES: dict[str, Rule] = {
     ),
 }
 
+# datetime.now() reads the real clock; clock.now() asks the port and is fine.
 CLOCK_CALLS = frozenset({"now", "utcnow", "today"})
+CLOCK_CLASSES = frozenset({"date", "datetime"})
 IMPURE_BUILTINS = frozenset({"open", "input", "print"})
 # Code from data must never run, whatever the package.
 DYNAMIC_CODE = frozenset({"eval", "exec", "compile", "__import__"})
@@ -96,6 +111,13 @@ def _is_allowed(module: str, unit: str, rule: Rule) -> bool:
     return target.startswith("adapters.") and "adapters.*" in rule.internal
 
 
+def _last_name(node: ast.expr) -> str | None:
+    """``datetime`` for both ``datetime`` and ``datetime.datetime``."""
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return node.id if isinstance(node, ast.Name) else None
+
+
 def _forbidden_calls(tree: ast.AST, rule: Rule) -> Iterator[str]:
     names = DYNAMIC_CODE | (IMPURE_BUILTINS if rule.pure else frozenset())
     for node in ast.walk(tree):
@@ -107,6 +129,7 @@ def _forbidden_calls(tree: ast.AST, rule: Rule) -> Iterator[str]:
             rule.pure
             and isinstance(node.func, ast.Attribute)
             and node.func.attr in CLOCK_CALLS
+            and _last_name(node.func.value) in CLOCK_CLASSES
         ):
             yield node.func.attr
 
@@ -161,6 +184,8 @@ def test_rules_name_only_the_standard_library_for_pure_packages() -> None:
         ("domain/a.py", "from ifthendo import *", "must not import ifthendo.*"),
         ("domain/a.py", "from ..cli import main", "relative import '..cli'"),
         ("domain/a.py", "datetime.now(UTC)", "must not call now()"),
+        ("domain/a.py", "datetime.datetime.now()", "must not call now()"),
+        ("application/a.py", "date.today()", "must not call today()"),
         ("domain/a.py", "open('x')", "must not call open()"),
         ("cli/a.py", "eval('1')", "must not call eval()"),
         (
@@ -198,6 +223,7 @@ def test_checker_reports(tmp_path: Path, file: str, code: str, expected: str) ->
     [
         ("domain/a.py", "from ifthendo.domain.b import x\nimport re"),
         ("application/a.py", "from ifthendo.domain import x\nimport asyncio"),
+        ("application/a.py", "clock.now()"),
         ("bootstrap.py", "from ifthendo.adapters.sqlite import Store"),
         ("cli/a.py", "from ifthendo import __version__, bootstrap\nprint('x')"),
     ],

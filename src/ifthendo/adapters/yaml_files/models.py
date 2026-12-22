@@ -19,7 +19,13 @@ from pydantic import (
 )
 
 from ifthendo.domain.condition import Condition, Operator
-from ifthendo.domain.scenario import Action, ParamValue, Scenario, Trigger
+from ifthendo.domain.scenario import (
+    Action,
+    ParamValue,
+    Scenario,
+    SecretRef,
+    Trigger,
+)
 from ifthendo.domain.template import parse_template
 
 
@@ -71,6 +77,31 @@ def _json_value(value: object) -> str | int | float | bool:
     if not isinstance(value, str | int | float):
         raise ValueError("must be text, a number, true, or false")
     return _template(value) if isinstance(value, str) else value
+
+
+# These headers exist to carry a secret, so a readable value is refused.
+_SECRET_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie"})
+
+
+def _header_name(name: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9-]+", name):
+        raise ValueError("a header name has only letters, digits, and hyphens")
+    return name
+
+
+def _header_value(value: object) -> str | SecretRef:
+    if isinstance(value, dict) and list(value) == ["secret"]:
+        name = value["secret"]
+        if isinstance(name, str) and re.fullmatch(r"[A-Z][A-Z0-9_]*", name):
+            return SecretRef(name)
+        raise ValueError("a secret's name has capital letters, digits, and _")
+    if not isinstance(value, str):
+        raise ValueError("must be text or { secret: NAME }")
+    if "{" in value or "}" in value:
+        raise ValueError("event fields are not allowed in headers")
+    if not (value.isascii() and value.isprintable()):
+        raise ValueError("must be plain ASCII text on one line")
+    return value
 
 
 def _url(text: str) -> str:
@@ -128,6 +159,21 @@ class HttpRequest(_Model):
         | None
     ) = Field(default=None, alias="json")
 
+    headers: (
+        dict[
+            Annotated[str, AfterValidator(_header_name)],
+            Annotated[str | SecretRef, PlainValidator(_header_value)],
+        ]
+        | None
+    ) = None
+
+    @model_validator(mode="after")
+    def _secret_headers_use_secrets(self) -> Self:
+        for name, value in (self.headers or {}).items():
+            if name.lower() in _SECRET_HEADERS and not isinstance(value, SecretRef):
+                raise ValueError(f"write header {name} as {{ secret: NAME }}")
+        return self
+
     @model_validator(mode="after")
     def _get_has_no_body(self) -> Self:
         if self.method == "GET" and self.json_body is not None:
@@ -141,6 +187,8 @@ class HttpRequest(_Model):
                 key: parse_template(value) if isinstance(value, str) else value
                 for key, value in self.json_body.items()
             }
+        if self.headers is not None:
+            params["headers"] = self.headers
         return params
 
 

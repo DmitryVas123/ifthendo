@@ -28,3 +28,19 @@ strict loader (ADR-007); `ifthendo validate`. Added PyYAML and Pydantic.
 Trying the command by hand found that a wrong value was reported once per
 allowed type, with Pydantic's internal names. The tests had missed it; they
 cover it now.
+
+## Phase 2 --- Manual run (2026-12-22)
+
+Delivered: `run`, `--dry-run`, and `runs`; the HTTP and Telegram actions; the
+history in SQLite; secrets by name (ADR-008 to ADR-010). Added httpx.
+
+| Exit criterion | Result |
+|---|---|
+| A run is visible after a restart | Met: tested, and tried with the command |
+| A process killed during an action leaves `interrupted` | Met: tested with a real second process, and tried by hand |
+| No secret in the database or logs | Met for secrets in `.env`: tests search the output, log, and data folder |
+
+Not checked: a real Telegram message (no token yet).
+
+The architecture test had forbidden every method called `now()`, including the
+clock port. It now forbids only `datetime` and `date`.

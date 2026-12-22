@@ -12,6 +12,7 @@ requires-python = ">=3.12"
 dynamic = ["version"]
 # Runtime dependencies are added by the phase that needs them.
 dependencies = [
+    "httpx>=0.27",     # sends HTTP requests (adapters.http_actions only)
     "pydantic>=2.9",  # checks scenario files (adapters only)
     "pyyaml>=6.0",    # reads scenario files (adapters only)
 ]
@@ -35,6 +36,7 @@ packages = ["src/ifthendo"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]  # for tests/fakes.py
 addopts = "-ra --strict-markers"
 
 [tool.ruff]
@@ -59,9 +61,14 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]  # assert is how pytest works
+"tests/**" = [
+    "S101",  # assert is how pytest works
+    "S105",  # invented secrets
+    "S603",  # starting our own Python with fixed arguments
+]
 
 [tool.mypy]
 python_version = "3.12"
 files = ["src", "tests", "scripts"]
 strict = true
+mypy_path = "tests"

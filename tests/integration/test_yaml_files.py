@@ -7,9 +7,15 @@ import pytest
 
 from ifthendo.adapters.yaml_files import YamlScenarioSource
 from ifthendo.application.ports import LoadedScenario, ScenarioSourceError
-from ifthendo.application.validate import validate_scenarios
 from ifthendo.domain.condition import Condition, Operator
-from ifthendo.domain.scenario import Action, ParamValue, Scenario, Trigger
+from ifthendo.domain.scenario import (
+    Action,
+    ParamValue,
+    Scenario,
+    SecretRef,
+    Trigger,
+    find_problems,
+)
 from ifthendo.domain.template import parse_template
 
 DATA_MODEL = Path(__file__).resolve().parents[2] / "DATA_MODEL.md"
@@ -36,8 +42,10 @@ def test_examples_in_the_documentation_are_valid(tmp_path: Path) -> None:
     assert examples
     for index, example in enumerate(examples):
         (tmp_path / f"{index}.yaml").write_text(example, encoding="utf-8")
-    results = validate_scenarios(YamlScenarioSource(tmp_path))
-    assert [result.problems for result in results] == [()] * len(examples)
+    for loaded in YamlScenarioSource(tmp_path).load():
+        assert loaded.problems == ()
+        assert loaded.scenario is not None
+        assert find_problems(loaded.scenario) == ()
 
 
 def test_conversion_to_domain_types(tmp_path: Path) -> None:
@@ -276,3 +284,35 @@ def test_missing_path_and_empty_folder(tmp_path: Path) -> None:
         YamlScenarioSource(tmp_path / "nothing.yaml").load()
     with pytest.raises(ScenarioSourceError, match=r"no \.yaml or \.yml"):
         YamlScenarioSource(tmp_path).load()
+
+
+def request_with(headers: str) -> str:
+    action = f"{{ http_request: {{ url: http://x, headers: {headers} }} }}"
+    return f"name: a\n{WHEN}do: [ {action} ]"
+
+
+def test_headers_with_text_and_secrets(tmp_path: Path) -> None:
+    content = request_with("{ Accept: text/plain, Authorization: { secret: MY_KEY } }")
+    loaded = load(tmp_path, content)
+    assert loaded.scenario is not None
+    assert loaded.scenario.actions[0].params["headers"] == {
+        "Accept": "text/plain",
+        "Authorization": SecretRef("MY_KEY"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("headers", "expected"),
+    [
+        ("{ authorization: Bearer abc }", ": write header authorization as "),
+        ("{ X-A: '{file.name}' }", ".headers.X-A: event fields are not allowed"),
+        ('{ X-A: "a\\r\\nX-B: b" }', ".headers.X-A: must be plain ASCII"),
+        ("{ X-A: { secret: lower } }", ".headers.X-A: a secret's name has"),
+        ("{ X-A: { secret: A, more: B } }", ".headers.X-A: must be text or"),
+        ("{ X-A: 5 }", ".headers.X-A: must be text or"),
+    ],
+)
+def test_wrong_headers(tmp_path: Path, headers: str, expected: str) -> None:
+    (problem,) = problems(tmp_path, request_with(headers))
+    assert problem.startswith(f"do[0].http_request{expected}")
+    assert "abc" not in problem

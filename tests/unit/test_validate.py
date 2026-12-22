@@ -1,11 +1,18 @@
 """The use case with a fake source: no files, no YAML."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from ifthendo.application.ports import LoadedScenario
 from ifthendo.application.validate import validate_scenarios
 from ifthendo.domain.condition import Condition, Operator
-from ifthendo.domain.scenario import Action, Problem, Scenario, Trigger
+from ifthendo.domain.scenario import (
+    Action,
+    Problem,
+    RenderedValue,
+    Scenario,
+    SecretRef,
+    Trigger,
+)
 from ifthendo.domain.template import parse_template
 
 
@@ -15,6 +22,17 @@ class FakeSource:
 
     def load(self) -> Sequence[LoadedScenario]:
         return self._loaded
+
+
+class FakeExecutor:
+    def __init__(self, *secrets: str) -> None:
+        self.secrets = frozenset(secrets)
+
+    async def execute(self, params: Mapping[str, RenderedValue]) -> None:
+        raise AssertionError("validation must not execute anything")
+
+
+EXECUTORS = {"notify_telegram": FakeExecutor("BOT"), "http_request": FakeExecutor()}
 
 
 def scenario(
@@ -28,7 +46,9 @@ def scenario(
 
 
 def problems_of(item: Scenario) -> list[tuple[str, str]]:
-    (result,) = validate_scenarios(FakeSource(LoadedScenario("a.yaml", item)))
+    (result,) = validate_scenarios(
+        FakeSource(LoadedScenario("a.yaml", item)), EXECUTORS, {"BOT"}
+    )
     return [(problem.where, problem.message) for problem in result.problems]
 
 
@@ -77,7 +97,9 @@ def test_names_are_unique_across_files() -> None:
         FakeSource(
             LoadedScenario("one.yaml", scenario("same")),
             LoadedScenario("two.yaml", scenario("same")),
-        )
+        ),
+        EXECUTORS,
+        {"BOT"},
     )
     assert first.problems == ()
     assert second.problems == (Problem("name", "'same' is already used in one.yaml"),)
@@ -85,4 +107,23 @@ def test_names_are_unique_across_files() -> None:
 
 def test_unreadable_files_keep_their_problems() -> None:
     broken = LoadedScenario("b.yaml", None, (Problem("file", "broken"),))
-    assert validate_scenarios(FakeSource(broken)) == (broken,)
+    assert validate_scenarios(FakeSource(broken), EXECUTORS, ()) == (broken,)
+
+
+def test_secrets_must_be_set() -> None:
+    request = Action("http_request", {"headers": {"X-Key": SecretRef("MY_KEY")}})
+    message = Action("notify_telegram", {})
+    item = Scenario("a", Trigger("file_created", {}), (), (request, message))
+    (result,) = validate_scenarios(
+        FakeSource(LoadedScenario("a.yaml", item)), EXECUTORS, ()
+    )
+    assert result.problems == (
+        Problem(
+            "do[0].http_request.headers.X-Key",
+            "secret MY_KEY is not set in .env or the environment",
+        ),
+        Problem(
+            "do[1].notify_telegram",
+            "secret BOT is not set in .env or the environment",
+        ),
+    )

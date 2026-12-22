@@ -9,6 +9,9 @@
 | [005](005-folder-polling.md) | Poll folders; a file counts when two scans agree | 4 | Accepted |
 | [006](006-run-semantics.md) | No automatic repeat of an interrupted run; missed schedules are skipped | 2--4 | Accepted |
 | [007](007-strict-scenario-files.md) | PyYAML with a strict loader: fewer guesses, no aliases, no repeated keys | 1 | Accepted |
+| [008](008-settings-and-secrets.md) | Own `.env` reader, `data/` folder, secrets by name only | 2 | Accepted |
+| [009](009-http-with-httpx.md) | httpx, one attempt, no redirects, errors without addresses | 2 | Accepted |
+| [010](010-one-running-process.md) | One process runs scenarios, guarded by a lock the system releases | 2 | Accepted |
 
 "Phase" is the phase that builds the decision. "Accepted" means decided, not
 implemented.

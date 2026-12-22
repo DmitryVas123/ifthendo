@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 
 type FieldValue = str | int | float
@@ -35,3 +36,17 @@ EVENT_FIELDS: Mapping[str, Mapping[str, FieldType]] = {
         "schedule.due": FieldType.TEXT,
     },
 }
+
+
+def file_event(name: str, path: str, size: int) -> Event:
+    fields: dict[str, FieldValue] = {
+        "file.name": name,
+        "file.path": path,
+        "file.size": size,
+    }
+    return Event("file_created", fields)
+
+
+def schedule_event(due: datetime) -> Event:
+    """``due`` is given in the time zone in which it should be shown."""
+    return Event("schedule", {"schedule.due": due.strftime("%Y-%m-%d %H:%M")})

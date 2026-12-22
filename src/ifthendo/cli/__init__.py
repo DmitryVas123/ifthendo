@@ -1,18 +1,30 @@
 """Command line: argument parsing and output only."""
 
 import argparse
+import asyncio
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from io import TextIOWrapper
 from pathlib import Path
 
 from ifthendo import __version__, bootstrap
-from ifthendo.application.ports import ScenarioSourceError
+from ifthendo.application.execute import run_scenario
+from ifthendo.application.ports import RunStoreError, ScenarioSourceError
 from ifthendo.application.validate import validate_scenarios
+from ifthendo.bootstrap import Settings, SettingsError
+from ifthendo.cli import output
+from ifthendo.domain.event import Event, schedule_event
+from ifthendo.domain.run import RunState
+from ifthendo.domain.scenario import Scenario
 
 EXIT_OK = 0
-EXIT_INVALID = 1  # a scenario has problems
+EXIT_PROBLEM = 1  # a scenario has problems, or a run failed
 EXIT_USAGE = 2  # wrong arguments or unreadable path (argparse uses 2 as well)
+EXIT_INTERRUPTED = 130  # Ctrl+C
+
+
+class _UsageError(Exception):
+    pass
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -23,10 +35,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             stream.reconfigure(errors="backslashreplace")
     parser = _parser()
     args = parser.parse_args(argv)
-    if args.command == "validate":
-        return _validate(args.path)
-    parser.print_help()
-    return EXIT_OK
+    if args.command is None:
+        parser.print_help()
+        return EXIT_OK
+    try:
+        settings = bootstrap.load_settings(Path.cwd())
+        if args.command == "validate":
+            return _validate(settings, args.path)
+        if args.command == "run":
+            return _run(settings, args.path, args.file, args.dry_run)
+        return _runs(settings, args.id, args.limit)
+    except (ScenarioSourceError, RunStoreError, SettingsError, _UsageError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_USAGE
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return EXIT_INTERRUPTED
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -38,24 +62,101 @@ def _parser() -> argparse.ArgumentParser:
         "--version", action="version", version=f"%(prog)s {__version__}"
     )
     commands = parser.add_subparsers(dest="command", title="commands")
+
     validate = commands.add_parser(
         "validate", help="check scenario files without running them"
     )
     validate.add_argument("path", type=Path, help="a scenario file or a folder of them")
+
+    run = commands.add_parser("run", help="run one scenario now")
+    run.add_argument("path", type=Path, help="a scenario file")
+    run.add_argument(
+        "--file", type=Path, help="the file that a file_created scenario should see"
+    )
+    run.add_argument(
+        "--dry-run", action="store_true", help="show the actions, send nothing"
+    )
+
+    runs = commands.add_parser("runs", help="show the run history")
+    runs.add_argument("id", type=int, nargs="?", help="show one run in detail")
+    runs.add_argument("--limit", type=_positive, default=20, help="default: 20")
     return parser
 
 
-def _validate(path: Path) -> int:
-    try:
-        results = validate_scenarios(bootstrap.scenario_source(path))
-    except ScenarioSourceError as error:
-        print(f"error: {error}", file=sys.stderr)
-        return EXIT_USAGE
-    for result in results:
-        if not result.problems:
-            print(f"{result.file}: ok")
-        for problem in result.problems:
-            print(f"{result.file}: {problem.where}: {problem.message}")
+def _positive(text: str) -> int:
+    number = int(text)
+    if number < 1:
+        raise ValueError
+    return number
+
+
+def _print(lines: Iterable[str]) -> None:
+    for line in lines:
+        print(line)
+
+
+def _validate(settings: Settings, path: Path) -> int:
+    results = validate_scenarios(
+        bootstrap.scenario_source(path), bootstrap.executors(settings), settings.secrets
+    )
+    _print(f"{result.file}: ok" for result in results if not result.problems)
+    _print(output.problem_lines(results))
     invalid = sum(1 for result in results if result.problems)
     print(f"{len(results)} checked, {invalid} with problems")
-    return EXIT_INVALID if invalid else EXIT_OK
+    return EXIT_PROBLEM if invalid else EXIT_OK
+
+
+def _run(settings: Settings, path: Path, file: Path | None, dry_run: bool) -> int:
+    if path.is_dir():
+        raise _UsageError("run needs one scenario file, not a folder")
+    executors = bootstrap.executors(settings)
+    results = validate_scenarios(
+        bootstrap.scenario_source(path), executors, settings.secrets
+    )
+    scenario = results[0].scenario
+    if scenario is None or results[0].problems:
+        _print(output.problem_lines(results))
+        return EXIT_PROBLEM
+    event = _event(scenario, file)
+    if not scenario.accepts(event):
+        print("the conditions do not hold for this event; nothing to do")
+        return EXIT_OK
+    if dry_run:
+        _print(output.dry_run_lines(scenario, event))
+        return EXIT_OK
+    with bootstrap.open_store(settings) as store:
+        run = asyncio.run(
+            run_scenario(scenario, event, store, executors, bootstrap.clock())
+        )
+    if run is None:
+        return EXIT_OK
+    _print(output.run_details(run))
+    return EXIT_OK if run.state is RunState.SUCCEEDED else EXIT_PROBLEM
+
+
+def _event(scenario: Scenario, file: Path | None) -> Event:
+    if scenario.trigger.type == "schedule":
+        if file is not None:
+            raise _UsageError("--file does not fit a schedule scenario")
+        return schedule_event(bootstrap.clock().now())
+    if file is None:
+        raise _UsageError("this scenario waits for a file: add --file PATH")
+    try:
+        return bootstrap.file_event(file)
+    except OSError as error:
+        raise _UsageError(f"cannot read {file}: {error.strerror}") from error
+
+
+def _runs(settings: Settings, run_id: int | None, limit: int) -> int:
+    with bootstrap.open_history(settings) as store:
+        if store is None:
+            print(f"no runs yet in {settings.data_dir}")
+            return EXIT_OK
+        if run_id is None:
+            _print(output.run_lines(store.recent(limit)))
+            return EXIT_OK
+        run = store.get(run_id)
+        if run is None:
+            raise _UsageError(f"there is no run {run_id}")
+        _print(output.run_details(run))
+        return EXIT_OK

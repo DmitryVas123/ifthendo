@@ -4,14 +4,23 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
 from ifthendo.domain.condition import OPERAND_TYPE, Condition
-from ifthendo.domain.event import EVENT_FIELDS, FieldType, type_of
+from ifthendo.domain.event import EVENT_FIELDS, Event, FieldType, type_of
 from ifthendo.domain.template import Template
+
+
+@dataclass(frozen=True)
+class SecretRef:
+    """The name of a secret. Its value is known only to the adapter using it."""
+
+    name: str
+
 
 # The domain does not know what a parameter means; the adapter that executes
 # the trigger or action does.
-type ParamValue = (
-    str | int | float | bool | Template | Mapping[str, str | int | float | Template]
-)
+type Scalar = str | int | float | bool
+type ParamValue = Scalar | Template | Mapping[str, Scalar | Template | SecretRef]
+# The same after the event's fields are inserted.
+type RenderedValue = Scalar | Mapping[str, Scalar | SecretRef]
 
 
 @dataclass(frozen=True)
@@ -25,6 +34,30 @@ class Action:
     type: str
     params: Mapping[str, ParamValue]
 
+    def render(self, event: Event) -> dict[str, RenderedValue]:
+        """Insert the event's fields. References to secrets stay references."""
+
+        def fill[T](value: T | Template) -> T | str:
+            if isinstance(value, Template):
+                return value.render(event.fields)
+            return value
+
+        return {
+            name: {key: fill(inner) for key, inner in value.items()}
+            if isinstance(value, Mapping)
+            else fill(value)
+            for name, value in self.params.items()
+        }
+
+    def leaves(self) -> Iterator[tuple[str, Scalar | Template | SecretRef]]:
+        """Every single value with its place, such as ``json.name``."""
+        for name, value in self.params.items():
+            if isinstance(value, Mapping):
+                for key, inner in value.items():
+                    yield f"{name}.{key}", inner
+            else:
+                yield name, value
+
 
 @dataclass(frozen=True)
 class Scenario:
@@ -32,6 +65,12 @@ class Scenario:
     trigger: Trigger
     conditions: tuple[Condition, ...]
     actions: tuple[Action, ...]
+
+    def accepts(self, event: Event) -> bool:
+        """Is this the scenario's type of event, and do all conditions hold?"""
+        return event.type == self.trigger.type and all(
+            condition.holds(event) for condition in self.conditions
+        )
 
 
 @dataclass(frozen=True)
@@ -51,12 +90,13 @@ def find_problems(scenario: Scenario) -> tuple[Problem, ...]:
     for index, condition in enumerate(scenario.conditions):
         problems += _condition_problems(f"if[{index}]", condition, known)
     for index, action in enumerate(scenario.actions):
-        for where, template in _templates(action):
-            problems += [
-                Problem(f"do[{index}].{action.type}.{where}", _unknown(name, known))
-                for name in template.field_names
-                if name not in known
-            ]
+        for where, value in action.leaves():
+            if isinstance(value, Template):
+                problems += [
+                    Problem(f"do[{index}].{action.type}.{where}", _unknown(name, known))
+                    for name in value.field_names
+                    if name not in known
+                ]
     return tuple(problems)
 
 
@@ -82,13 +122,3 @@ def _condition_problems(
         yield Problem(
             f"{where}.value", f"must be a {field_type}, like '{condition.field}'"
         )
-
-
-def _templates(action: Action) -> Iterator[tuple[str, Template]]:
-    for name, value in action.params.items():
-        if isinstance(value, Template):
-            yield name, value
-        elif isinstance(value, Mapping):
-            for key, inner in value.items():
-                if isinstance(inner, Template):
-                    yield f"{name}.{key}", inner
