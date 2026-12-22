@@ -1,0 +1,23 @@
+# Architecture decision records
+
+| ADR | Decision | Phase | Status |
+|---|---|---|---|
+| [001](001-modular-monolith.md) | Modular monolith in layers, with an allow-list for imports | 0 | Accepted |
+| [002](002-scenario-format.md) | YAML with the type as key, structured conditions, field-only templates | 1 | Accepted |
+| [003](003-sqlite-persistence.md) | `sqlite3` from the standard library, numbered SQL migrations | 2 | Accepted |
+| [004](004-schedule-format.md) | Own `every` and `daily` schedules, no cron | 3 | Accepted |
+| [005](005-folder-polling.md) | Poll folders; a file counts when two scans agree | 4 | Accepted |
+| [006](006-run-semantics.md) | No automatic repeat of an interrupted run; missed schedules are skipped | 2--4 | Accepted |
+
+"Phase" is the phase that builds the decision. "Accepted" means decided, not
+implemented.
+
+## Writing a record
+
+-   Next free number, file `NNN-short-title.md`, title `ADR-NNN: ...`, then
+    **Status**, **Date**, **Phase**.
+-   Sections: Context, Decision, Evidence, Consequences.
+-   Name at least one real alternative and why it lost.
+-   Evidence contains only what was tested or measured. If nothing was, say so.
+-   A reversed decision gets a new record that supersedes the old one.
+-   Add a row above. `tests/test_docs.py` checks the format and the index.

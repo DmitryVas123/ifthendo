@@ -1,0 +1,61 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ifthendo"
+description = "Local-first personal automation: event -> condition -> action"
+readme = "README.md"
+requires-python = ">=3.12"
+dynamic = ["version"]
+# Runtime dependencies are added by the phase that needs them.
+dependencies = []
+
+[project.scripts]
+ifthendo = "ifthendo.cli:main"
+
+[project.optional-dependencies]
+dev = [
+    "mypy>=1.11",
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[tool.hatch.version]
+path = "src/ifthendo/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ifthendo"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+src = ["src", "tests"]
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes
+    "I",       # isort
+    "B",       # bugbear
+    "UP",      # pyupgrade
+    "N",       # naming
+    "SIM",     # simplify
+    "RUF",     # ruff-specific
+    "S",       # security: eval, shell, unsafe YAML, SQL built from strings
+    "DTZ",     # datetimes without a time zone
+    "ASYNC",   # blocking calls inside async functions
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert is how pytest works
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src", "tests", "scripts"]
+strict = true
