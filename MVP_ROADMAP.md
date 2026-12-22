@@ -30,7 +30,22 @@ unscheduled ideas in [Project_Backlog.md](Project_Backlog.md).
 
 Goal: `ifthendo serve` also starts scenarios for new files in a folder
 ([ADR-005](docs/adr/005-folder-polling.md)), and starts at Windows login.
-Steps are planned after the owner's choices on the Phase 4 open items.
+The file key and the stop request:
+[ADR-014](docs/adr/014-file-key-and-stop-request.md).
+
+Steps, each with its tests:
+
+1.  **Finding files.** A port and an adapter list a folder's files with size
+    and modification time; a pure function applies the two-scan rule of
+    ADR-005; the key is the path (ADR-014). A half-written file starts nothing.
+2.  **Folders in `serve`.** The loop scans every few seconds; files that
+    arrived while the service was off are handled at start; files present at a
+    scenario's first scan are recorded as known. Open: how the first scan is
+    remembered, also for an empty folder.
+3.  **`ifthendo stop`** as in ADR-014. A test stops a real process this way.
+4.  **Start at login.** A Task Scheduler setup, and where the log goes without
+    a console. Open: a hidden process with a log file, or a minimized window.
+5.  **7 days of real use** by the owner, without lost or repeated runs.
 
 Exit criteria:
 -   a half-written file does not start a run;
@@ -52,7 +67,4 @@ and a real need.
 
 ## Open items
 
--   Phase 4: how a service started at login is stopped in order: Task
-    Scheduler's "End" kills it at once.
--   Phase 4: which facts form the event key of a file, so that a changed file
-    is or is not a new event.
+None at the moment.
