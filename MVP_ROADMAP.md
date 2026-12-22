@@ -16,56 +16,32 @@ unscheduled ideas in [Project_Backlog.md](Project_Backlog.md).
 | 0 Foundation | Done | Package, tooling, import rules, documents |
 | 1 Scenarios | Done | Format, conditions, `validate` |
 | 2 Manual run | Done except a real Telegram message | `run`, HTTP and Telegram actions, history |
-| 3 Schedule | **Next** | `serve`, clock, orderly stop |
-| 4 Folders | Planned | New files, start with Windows: **MVP** |
+| 3 Schedule | Done except a real sleep | `serve`, clock, orderly stop |
+| 4 Folders | **Next** | New files, start with Windows: **MVP** |
 | 5 Reliability | Planned | Retries, outbox |
 
-## Phase 2: remaining check
+## Remaining checks by the owner
 
--   Send one real Telegram message. It needs the owner's bot token in `.env`.
-    Postponed by the owner; Phase 3 starts meanwhile.
+-   Phase 2: send one real Telegram message. It needs the bot token in `.env`.
+-   Phase 3: run `ifthendo serve` on real scenarios and put the computer to
+    sleep once while it runs.
 
-## Next phase: Phase 3 --- Schedule
+## Next phase: Phase 4 --- Folders (MVP)
 
-Goal: `ifthendo serve` runs scheduled scenarios while it is open. Rules for
-schedules, catch-up, and leftover runs:
-[ADR-011](docs/adr/011-schedule-rules-for-serve.md).
-
-Steps, each with its tests:
-
-1.  **Schedule times** (done). A pure domain function gives the next due time for
-    `every` and `daily`, with the daylight saving rules. `catch_up` joins the
-    format and `validate`.
-2.  **Storage** (done). A table of handled events, unique per scenario and
-    key, also gives the last handled `daily` due time
-    ([ADR-012](docs/adr/012-handled-events.md)). Pattern: idempotency.
-3.  **Start and loop** (done). At start: `running` becomes `interrupted`,
-    `pending` runs execute, catch-up runs; then the schedule loop. Fake-clock
-    tests for sleep, a daylight saving change, and a repeated event. Time zone
-    and waits: [ADR-013](docs/adr/013-service-clock.md).
-4.  **`ifthendo serve`** (done). Takes the lock; Ctrl+C or Ctrl+Break
-    finishes the current run and starts no new one, a second one stops at
-    once. A test stops a real process during a run. How a service started at
-    login is stopped is decided in Phase 4.
-
-Remaining check by the owner: run `ifthendo serve` on real scenarios and put
-the computer to sleep once while it runs.
+Goal: `ifthendo serve` also starts scenarios for new files in a folder
+([ADR-005](docs/adr/005-folder-polling.md)), and starts at Windows login.
+Steps are planned after the owner's choices on the Phase 4 open items.
 
 Exit criteria:
--   tests with a fake clock cover sleep, a daylight saving change, and a
-    repeated event;
--   the service is started by hand and stops without losing a run's result.
-
-Pattern: idempotency.
+-   a half-written file does not start a run;
+-   files that arrived while the service was off do;
+-   the service starts at Windows login through Task Scheduler;
+-   7 days of real use without lost or repeated runs in the history.
 
 ## Later phases
 
 Planned in detail when they become the next phase.
 
--   **Phase 4 --- Folders (MVP).** Exit: a half-written file does not start a
-    run; files that arrived while the service was off do; the service starts
-    at Windows login through Task Scheduler; 7 days of real use without lost
-    or repeated runs in the history.
 -   **Phase 5 --- Reliability.** Exit: a crash at every step is tested.
     Patterns: retry with backoff, domain events, transactional outbox. Decide
     first whether the outbox needs its own table: stored `pending` runs

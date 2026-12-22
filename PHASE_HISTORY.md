@@ -44,3 +44,22 @@ Not checked: a real Telegram message (no token yet).
 
 The architecture test had forbidden every method called `now()`, including the
 clock port. It now forbids only `datetime` and `date`.
+
+## Phase 3 --- Schedule (2026-12-23)
+
+Delivered: due times for `every` and `daily` with the daylight saving rules,
+`catch_up`, the table of handled events, the service loop, and
+`ifthendo serve` with an orderly stop (ADR-011 to ADR-013). Added tzlocal and
+tzdata.
+
+| Exit criterion | Result |
+|---|---|
+| Fake-clock tests cover sleep, a daylight saving change, and a repeated event | Met: both 2026 clock changes in Europe/Berlin, a jump over a sleep, restarts, and a clock set back |
+| The service is started by hand and stops without losing a run's result | Met: a test stops a real process during a run (Windows and Linux), and the command was tried with Ctrl+Break |
+
+Not checked: the owner's real scenarios with a real sleep of the computer.
+
+The real-process test found that `serve` announced itself before its Ctrl+C
+handler was installed. CI found two problems that Windows hid: mypy checked
+Windows-only names on Linux, and on Linux a second Ctrl+C could be lost
+(about 1 run in 15). It now uses `loop.add_signal_handler` there.
