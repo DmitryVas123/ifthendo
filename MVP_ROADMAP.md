@@ -23,11 +23,29 @@ unscheduled ideas in [Project_Backlog.md](Project_Backlog.md).
 ## Phase 2: remaining check
 
 -   Send one real Telegram message. It needs the owner's bot token in `.env`.
+    Postponed by the owner; Phase 3 starts meanwhile.
 
 ## Next phase: Phase 3 --- Schedule
 
-Goal: `ifthendo serve` runs scheduled scenarios while it is open. Steps are
-planned after the owner's choices on the Phase 3 open items.
+Goal: `ifthendo serve` runs scheduled scenarios while it is open. Rules for
+schedules, catch-up, and leftover runs:
+[ADR-011](docs/adr/011-schedule-rules-for-serve.md).
+
+Steps, each with its tests:
+
+1.  **Schedule times.** A pure domain function gives the next due time for
+    `every` and `daily`, with the daylight saving rules. `catch_up` joins the
+    format and `validate`.
+2.  **Storage.** A migration adds the event key to `runs`, with at most one
+    run per scenario and key, and keeps the last handled `daily` due time.
+    Pattern: idempotency.
+3.  **Start and loop.** At start: `running` becomes `interrupted`, `pending`
+    runs execute, catch-up runs; then the schedule loop. Fake-clock tests for
+    sleep, a daylight saving change, and a repeated event. Open: how the loop
+    notices that the computer slept.
+4.  **`ifthendo serve`.** Takes the lock; Ctrl+C finishes the current run and
+    starts no new one. A test stops a real process during a run. Open: how
+    Windows tells the process to stop.
 
 Exit criteria:
 -   tests with a fake clock cover sleep, a daylight saving change, and a
@@ -54,12 +72,5 @@ and a real need.
 
 ## Open items
 
--   Phase 3: how a scenario asks for one catch-up run
-    ([ADR-006](docs/adr/006-run-semantics.md)).
--   Phase 3: `ifthendo run` while the service is running: refuse, or hand the
-    run over ([ADR-010](docs/adr/010-one-running-process.md)).
--   Phase 3: what happens to a run left in `pending` by a crash before its first
-    action. Today it stays there; ADR-006 allows executing it.
--   Phase 3: what `daily` does when the clock changes for daylight saving.
 -   Phase 4: which facts form the event key of a file, so that a changed file
     is or is not a new event.

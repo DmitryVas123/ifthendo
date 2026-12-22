@@ -12,6 +12,7 @@
 | [008](008-settings-and-secrets.md) | Own `.env` reader, `data/` folder, secrets by name only | 2 | Accepted |
 | [009](009-http-with-httpx.md) | httpx, one attempt, no redirects, errors without addresses | 2 | Accepted |
 | [010](010-one-running-process.md) | One process runs scenarios, guarded by a lock the system releases | 2 | Accepted |
+| [011](011-schedule-rules-for-serve.md) | `every` from service start, catch-up flag, `run` refused during `serve`, leftover `pending` runs executed, daylight saving shifts | 3 | Accepted |
 
 "Phase" is the phase that builds the decision. "Accepted" means decided, not
 implemented.
