@@ -26,20 +26,37 @@ def stop_on_signals(stop: asyncio.Event, task: asyncio.Task[object]) -> Iterator
     """While inside, the first signal sets ``stop`` and the second cancels ``task``."""
     loop = asyncio.get_running_loop()
 
-    def first() -> None:
+    def on_signal() -> None:
+        if stop.is_set():
+            task.cancel()
+            return
         stop.set()
         print(
             "stopping after the current run; press Ctrl+C again to stop now",
             file=sys.stderr,
         )
 
-    # The handler runs between two bytecodes, so it only schedules the work.
-    def handle(_signum: int, _frame: FrameType | None) -> None:
-        loop.call_soon_threadsafe(task.cancel if stop.is_set() else first)
+    if sys.platform == "win32":
+        # Windows has no loop.add_signal_handler. Its loop wakes up for a
+        # signal by itself; the handler runs between two bytecodes and only
+        # hands the work to the loop.
+        def handle(_signum: int, _frame: FrameType | None) -> None:
+            loop.call_soon_threadsafe(on_signal)
 
-    previous = {number: signal.signal(number, handle) for number in SIGNALS}
-    try:
-        yield
-    finally:
-        for number, handler in previous.items():
-            signal.signal(number, handler)
+        previous = {number: signal.signal(number, handle) for number in SIGNALS}
+        try:
+            yield
+        finally:
+            for number, handler in previous.items():
+                signal.signal(number, handler)
+    else:
+        # With plain signal.signal, a signal can wait unseen until the loop
+        # wakes for another reason (seen on Linux: a second Ctrl+C ignored for
+        # a minute). add_signal_handler makes the signal wake the loop.
+        for number in SIGNALS:
+            loop.add_signal_handler(number, on_signal)
+        try:
+            yield
+        finally:
+            for number in SIGNALS:
+                loop.remove_signal_handler(number)
