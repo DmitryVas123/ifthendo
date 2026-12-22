@@ -75,4 +75,3 @@ and a real need.
 -   Phase 3: what `daily` does when the clock changes for daylight saving.
 -   Phase 4: which facts form the event key of a file, so that a changed file
     is or is not a new event.
--   No licence is chosen. Needed before the repository becomes public.

@@ -48,3 +48,7 @@ Run with the Python of the virtual environment:
 | [CHANGELOG.md](CHANGELOG.md) | What changed |
 | [Project_Backlog.md](Project_Backlog.md) | Unscheduled ideas |
 | [CLAUDE.md](CLAUDE.md) | Rules for AI assistants |
+
+## Licence
+
+[MIT](LICENSE)
