@@ -4,6 +4,8 @@
 
 ### Added
 
+-   `ifthendo serve PATH` runs scheduled scenarios until Ctrl+C or Ctrl+Break;
+    the first lets the current run finish, the second stops at once.
 -   The service loop for schedules: leftover `pending` runs execute first,
     then catch-up, then due times with waits of at most a minute (ADR-011,
     ADR-013). No command starts it yet. The clock uses the computer's zone by

@@ -86,7 +86,10 @@ def open_store(settings: Settings) -> Iterator[RunStore]:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     with exclusive_lock(settings.data_dir / LOCK) as acquired:
         if not acquired:
-            raise RunStoreError("another ifthendo is running a scenario right now")
+            raise RunStoreError(
+                "another ifthendo is running scenarios right now, "
+                "perhaps ifthendo serve"
+            )
         store = SqliteRunStore(settings.database)
         try:
             recover_interrupted(store, clock())

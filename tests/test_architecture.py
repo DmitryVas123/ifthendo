@@ -65,7 +65,9 @@ RULES: dict[str, Rule] = {
     ),
     "cli": Rule(
         internal=frozenset({"", "domain", "application", "bootstrap"}),
-        external=PURE_STDLIB | {"argparse", "asyncio", "io", "pathlib", "sys"},
+        external=PURE_STDLIB
+        | {"argparse", "asyncio", "contextlib", "io", "logging", "pathlib", "signal"}
+        | {"sys", "types"},
     ),
 }
 

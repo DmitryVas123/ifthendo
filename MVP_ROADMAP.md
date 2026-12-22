@@ -43,9 +43,13 @@ Steps, each with its tests:
     `pending` runs execute, catch-up runs; then the schedule loop. Fake-clock
     tests for sleep, a daylight saving change, and a repeated event. Time zone
     and waits: [ADR-013](docs/adr/013-service-clock.md).
-4.  **`ifthendo serve`.** Takes the lock; Ctrl+C finishes the current run and
-    starts no new one. A test stops a real process during a run. Open: how
-    Windows tells the process to stop.
+4.  **`ifthendo serve`** (done). Takes the lock; Ctrl+C or Ctrl+Break
+    finishes the current run and starts no new one, a second one stops at
+    once. A test stops a real process during a run. How a service started at
+    login is stopped is decided in Phase 4.
+
+Remaining check by the owner: run `ifthendo serve` on real scenarios and put
+the computer to sleep once while it runs.
 
 Exit criteria:
 -   tests with a fake clock cover sleep, a daylight saving change, and a
@@ -72,5 +76,7 @@ and a real need.
 
 ## Open items
 
+-   Phase 4: how a service started at login is stopped in order: Task
+    Scheduler's "End" kills it at once.
 -   Phase 4: which facts form the event key of a file, so that a changed file
     is or is not a new event.

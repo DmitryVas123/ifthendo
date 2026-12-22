@@ -62,9 +62,10 @@ class _Service:
         if not handled.first_time:
             log.info("%s: %s was handled before", scenario.name, key)
         elif handled.run is not None:
-            await execute_run(
+            run = await execute_run(
                 handled.run, scenario, self.store, self.executors, self.clock
             )
+            log.info("%s: run %d for %s %s", scenario.name, run.id, key, run.state)
 
 
 async def serve(
@@ -79,6 +80,9 @@ async def serve(
     Call it holding the lock, after ``running`` runs became ``interrupted``.
     Order at start: leftover ``pending`` runs, then catch-up, then the loop.
     Other triggers are not handled yet.
+
+    ``stop`` lets the current run finish and starts nothing new. To end a run
+    as well, cancel the task: the run is then stored as ``interrupted``.
     """
     await resume_pending({s.name: s for s in scenarios}, store, executors, clock)
     start = clock.now()
@@ -89,13 +93,16 @@ async def serve(
         if scenario.trigger.type == "schedule"
     ]
     for timer in timers:
+        if stop.is_set():
+            return
         await _catch_up(service, timer)
     while not stop.is_set():
         now = clock.now()
         for timer in timers:
+            if stop.is_set():
+                return
             await _on_time(service, timer, now)
-        if not stop.is_set():
-            await clock.sleep(_wait(service, timers, clock.now()))
+        await _sleep_unless_stopped(clock, _wait(service, timers, clock.now()), stop)
 
 
 async def _catch_up(service: _Service, timer: _Timer) -> None:
@@ -126,6 +133,18 @@ async def _on_time(service: _Service, timer: _Timer, now: datetime) -> None:
         log.info("%s: skipped %s, missed", timer.scenario.name, schedule_key(due))
         return
     await service.handle(timer, due)
+
+
+async def _sleep_unless_stopped(
+    clock: Clock, seconds: float, stop: asyncio.Event
+) -> None:
+    sleeping = asyncio.ensure_future(clock.sleep(seconds))
+    stopped = asyncio.ensure_future(stop.wait())
+    try:
+        await asyncio.wait({sleeping, stopped}, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        sleeping.cancel()
+        stopped.cancel()
 
 
 def _wait(service: _Service, timers: Sequence[_Timer], now: datetime) -> float:

@@ -183,3 +183,46 @@ def test_other_triggers_are_left_alone() -> None:
     store, clock, _ = serve_until([files], berlin(12, 22, 12), berlin(12, 22, 12, 3))
     assert store.saved == []
     assert clock.waits == [60, 60, 60]
+
+
+class _SlowWaits(FakeTime):
+    """A wait never ends by itself; only ``stop`` can end the service."""
+
+    async def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        await asyncio.Event().wait()
+
+
+def test_stop_ends_a_wait_at_once() -> None:
+    async def main() -> list[float]:
+        stop = asyncio.Event()
+        clock = _SlowWaits(berlin(12, 22, 12), berlin(12, 23, 12), stop)
+        service = asyncio.create_task(
+            serve([timer({"every": "15m"})], FakeStore(), {}, clock, stop)
+        )
+        await asyncio.sleep(0.01)
+        stop.set()
+        await asyncio.wait_for(service, timeout=1)
+        return clock.waits
+
+    assert asyncio.run(main()) == [60]
+
+
+def test_stop_during_a_run_lets_it_finish_and_starts_nothing_new() -> None:
+    async def main() -> FakeStore:
+        stop = asyncio.Event()
+        store = FakeStore()
+
+        class StopsTheService(FakeExecutor):
+            async def execute(self, params: Mapping[str, object]) -> None:
+                stop.set()  # like Ctrl+C while the action runs
+                await asyncio.sleep(0)
+
+        scenarios = [timer({"every": "15m", "catch_up": True}, name=n) for n in "ab"]
+        clock = FakeTime(berlin(12, 22, 12), berlin(12, 23, 12), stop)
+        await serve(scenarios, store, {"x": StopsTheService()}, clock, stop)
+        return store
+
+    store = asyncio.run(main())
+    runs = list(store._latest().values())
+    assert [(run.scenario, run.state) for run in runs] == [("a", RunState.SUCCEEDED)]
