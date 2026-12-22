@@ -1,8 +1,8 @@
 # Data model
 
 Authoritative for names, the scenario format, run states, and tables.
-**Nothing here is implemented yet.** It records what was decided, and each
-section names the phase that builds it.
+Implemented so far: the scenario format, run states, and the database. Events
+are given by hand; triggers follow in Phases 3 and 4.
 
 ## 1. Vocabulary
 
@@ -19,9 +19,10 @@ section names the phase that builds it.
 An *event* comes from outside. A *domain event* (something the core reports,
 such as "run failed") is a different idea and is not used before Phase 5.
 
-## 2. Scenario format (Phase 1)
+## 2. Scenario format
 
-Reasons: [ADR-002](docs/adr/002-scenario-format.md).
+Reasons: [ADR-002](docs/adr/002-scenario-format.md) and
+[ADR-007](docs/adr/007-strict-scenario-files.md).
 
 ``` yaml
 name: new-gpx-file
@@ -38,11 +39,78 @@ do:
 -   Actions run in order and stop at the first failure.
 -   `{file.name}` inserts a known event field. Nothing else is evaluated.
 
-The full list of fields, operators, and parameters is fixed in Phase 1.
+-   `{{` and `}}` write a brace.
+-   `name` uses lowercase letters, digits, and single hyphens (at most 64
+    characters), and is unique in a folder.
+-   Unknown keys are errors. A file is UTF-8 and at most 64 KiB.
 
-## 3. Run states (Phase 2)
+A second example, with a schedule and an HTTP request:
 
-Reasons: [ADR-006](docs/adr/006-run-semantics.md).
+``` yaml
+name: morning-ping
+when:
+  schedule: { daily: "07:30" }
+do:
+  - http_request:
+      url: http://localhost:8123/hook
+      method: POST
+      json: { due: "{schedule.due}", source: ifthendo }
+```
+
+### Triggers and their event fields
+
+| Trigger | Parameters | Event fields |
+|---|---|---|
+| `file_created` | `path`: a full path or `~/...`; `pattern`: for the file name, default `*` | `file.name`, `file.path` (text); `file.size` (number, bytes) |
+| `schedule` | exactly one of `every` (`15m`, `2h`) and `daily` (`07:30`) | `schedule.due` (text, local time: `2026-12-22 07:30`) |
+
+### Conditions
+
+| Operator | Works with |
+|---|---|
+| `eq`, `ne` | text or number |
+| `gt`, `ge`, `lt`, `le` | number |
+| `contains` | text |
+
+The value must have the type of the field. Text is compared exactly, including
+upper and lower case.
+
+### Actions
+
+| Action | Parameters | May contain `{field}` |
+|---|---|---|
+| `notify_telegram` | `text` | `text` |
+| `http_request` | `url`; `method`: `GET` (default), `POST`, `PUT`, `PATCH`, `DELETE`; `json`: one level of names with text, numbers, or true/false, not with `GET`; `headers`: text or `{ secret: NAME }` | values in `json` only |
+
+An action succeeds with HTTP status 200 to 299. Redirects are not followed.
+
+### Secrets
+
+``` yaml
+name: with-a-token
+when:
+  schedule: { every: 2h }
+do:
+  - http_request:
+      url: https://example.org/api
+      headers: { Authorization: { secret: MY_API_TOKEN } }
+```
+
+`.env` then has the whole header value: `MY_API_TOKEN=Bearer abc`. Names use
+capital letters, digits, and `_`. `Authorization`, `Proxy-Authorization`, and
+`Cookie` accept only a secret. `notify_telegram` always needs
+`IFTHENDO_TELEGRAM_BOT_TOKEN` and `IFTHENDO_TELEGRAM_CHAT_ID`.
+Reasons: [ADR-008](docs/adr/008-settings-and-secrets.md).
+
+### Windows paths
+
+Write `C:/hikes` or `'C:\hikes'`. In double quotes, YAML treats `\` as the
+start of an escape.
+
+## 3. Run states
+
+Reasons: [ADR-006](docs/adr/006-run-semantics.md) and
+[ADR-010](docs/adr/010-one-running-process.md).
 
 ``` mermaid
 stateDiagram-v2
@@ -58,11 +126,30 @@ stateDiagram-v2
 | `pending` | Stored, no action started. |
 | `running` | Actions started. |
 | `succeeded` | Every action reported success. |
-| `failed` | An action reported an error; later actions did not start. |
+| `failed` | An action reported an error; later actions did not start. The error says if a request may have arrived anyway. |
 | `interrupted` | The process stopped during the run. Whether the action took effect is **unknown**. |
 
-## 4. Database (Phase 2)
+A run is stored only if the scenario's conditions hold.
+
+## 4. Database
 
 SQLite with numbered migrations
-([ADR-003](docs/adr/003-sqlite-persistence.md)). Tables are designed in
-Phase 2.
+([ADR-003](docs/adr/003-sqlite-persistence.md)), in `ifthendo.db` in the data
+folder. The authoritative schema is
+[migrations.py](src/ifthendo/adapters/sqlite/migrations.py).
+
+### `runs`
+
+| Column | Meaning |
+|---|---|
+| `id` | Number, never reused |
+| `scenario` | Name at the time of the run |
+| `event_type`, `event_fields` | The event; fields as JSON |
+| `actions` | Action types in order, as JSON |
+| `state` | See §3 |
+| `actions_done` | How many actions finished. In a failed or interrupted run also the index of the action that did not. |
+| `created_at`, `started_at`, `finished_at` | UTC, ISO 8601 |
+| `error` | Short reason, without secrets |
+
+Parameters, answers, and addresses are not stored. Event fields are: file names
+and paths appear in the history.

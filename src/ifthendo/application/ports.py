@@ -1,0 +1,73 @@
+"""Ports: what the use cases need, without saying who provides it."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
+
+from ifthendo.domain.run import Run, RunState
+from ifthendo.domain.scenario import Problem, RenderedValue, Scenario
+
+
+@dataclass(frozen=True)
+class LoadedScenario:
+    """One source file: a scenario, or the problems that prevented reading it."""
+
+    file: str
+    scenario: Scenario | None
+    problems: tuple[Problem, ...] = ()
+
+
+class ScenarioSourceError(Exception):
+    """The scenarios cannot be read at all, for example a missing folder."""
+
+
+class ScenarioSource(Protocol):
+    def load(self) -> Sequence[LoadedScenario]:
+        """Read every scenario. Raises ScenarioSourceError."""
+        ...
+
+
+class ActionError(Exception):
+    """The action failed. The message is stored, so it never contains a secret."""
+
+
+class ActionExecutor(Protocol):
+    """Executes one type of action."""
+
+    @property
+    def secrets(self) -> frozenset[str]:
+        """Names of the secrets that every action of this type needs."""
+        ...
+
+    async def execute(self, params: Mapping[str, RenderedValue]) -> None:
+        """Do it once. Raises ActionError."""
+        ...
+
+
+class RunStore(Protocol):
+    """The run history. Every change is durable when the method returns."""
+
+    def add(self, run: Run) -> Run:
+        """Store a new run and return it with its id."""
+        ...
+
+    def save(self, run: Run) -> None: ...
+
+    def get(self, run_id: int) -> Run | None: ...
+
+    def recent(self, limit: int) -> Sequence[Run]:
+        """The newest runs, newest first."""
+        ...
+
+    def in_state(self, state: RunState) -> Sequence[Run]: ...
+
+
+class RunStoreError(Exception):
+    """The run history cannot be opened."""
+
+
+class Clock(Protocol):
+    def now(self) -> datetime:
+        """The current time in the computer's time zone, with that zone."""
+        ...

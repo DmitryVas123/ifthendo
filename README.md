@@ -8,8 +8,7 @@ It is a personal alternative to n8n or Zapier that runs on your own computer,
 and a project for learning software architecture. Why and for whom:
 [PROJECT_VISION.md](PROJECT_VISION.md).
 
-**Status:** foundation only. The command line starts, but it cannot run
-scenarios yet. What comes next: [MVP_ROADMAP.md](MVP_ROADMAP.md).
+**Status:** scenarios can be checked and run by hand. Triggers do not work yet. What comes next: [MVP_ROADMAP.md](MVP_ROADMAP.md).
 
 ## Setup
 
@@ -22,6 +21,27 @@ py -3.12 -m venv .venv
 ```
 
 On Linux or macOS use `python3.12 -m venv .venv` and `.venv/bin/`.
+
+## Usage
+
+``` powershell
+.venv\Scripts\ifthendo validate data\scenarios
+.venv\Scripts\ifthendo run data\scenarios\new-gpx.yaml --file C:\hikes\a.gpx --dry-run
+.venv\Scripts\ifthendo run data\scenarios\new-gpx.yaml --file C:\hikes\a.gpx
+.venv\Scripts\ifthendo runs
+.venv\Scripts\ifthendo runs 1
+```
+
+Run the commands in the project folder: `.env` and `data` are looked up in the
+current folder. For Telegram, copy `.env.example` to `.env` and follow it.
+
+`validate` takes one file or a folder and names the file and field of each
+mistake. `run --file` tells a `file_created` scenario which file to see; a
+`schedule` scenario runs as if it were due now. `--dry-run` shows the actions and
+sends nothing. `runs` shows the history.
+
+Exit codes: 0 done, 1 problems in a scenario or a failed run, 2 wrong use, 130
+stopped with Ctrl+C. How to write a scenario: [DATA_MODEL.md](DATA_MODEL.md) §2.
 
 ## Development
 

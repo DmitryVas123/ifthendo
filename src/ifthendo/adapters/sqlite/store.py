@@ -1,0 +1,138 @@
+"""Store runs, and make sure only one process executes them."""
+
+import json
+import sqlite3
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+
+from ifthendo.adapters.sqlite.migrations import migrate
+from ifthendo.application.ports import RunStoreError
+from ifthendo.domain.event import Event
+from ifthendo.domain.run import Run, RunState
+
+_COLUMNS = (
+    "id, scenario, event_type, event_fields, actions, state, actions_done, "
+    "created_at, started_at, finished_at, error"
+)
+
+
+@contextmanager
+def exclusive_lock(path: Path) -> Iterator[bool]:
+    """Yield True if this process now holds the lock, False if another does.
+
+    The lock is an open transaction on an otherwise empty database. The operating
+    system releases it when the process ends, however it ends, so a crash cannot
+    leave it behind.
+    """
+    connection = sqlite3.connect(path, timeout=0, autocommit=True)
+    try:
+        try:
+            connection.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError as error:
+            if error.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+                raise RunStoreError(f"cannot lock {path}") from error
+            yield False
+        else:
+            yield True
+    finally:
+        connection.close()
+
+
+class SqliteRunStore:
+    def __init__(self, path: Path) -> None:
+        try:
+            # Every statement commits by itself: one change, one transaction.
+            self._connection = sqlite3.connect(path, autocommit=True)
+            self._connection.execute("PRAGMA journal_mode = WAL")
+            self._connection.execute("PRAGMA synchronous = FULL")
+            migrate(self._connection)
+        except sqlite3.Error as error:
+            raise RunStoreError(f"cannot open {path}: {error}") from error
+
+    def close(self) -> None:
+        self._connection.close()
+
+    def add(self, run: Run) -> Run:
+        (run_id,) = self._connection.execute(
+            "INSERT INTO runs (scenario, event_type, event_fields, actions, state, "
+            "actions_done, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            (
+                run.scenario,
+                run.event.type,
+                json.dumps(dict(run.event.fields)),
+                json.dumps(run.actions),
+                run.state,
+                run.actions_done,
+                _to_text(run.created_at),
+            ),
+        ).fetchall()[0]
+        return self._existing(run_id)
+
+    def save(self, run: Run) -> None:
+        cursor = self._connection.execute(
+            "UPDATE runs SET state = ?, actions_done = ?, started_at = ?, "
+            "finished_at = ?, error = ? WHERE id = ?",
+            (
+                run.state,
+                run.actions_done,
+                _to_text(run.started_at),
+                _to_text(run.finished_at),
+                run.error,
+                run.id,
+            ),
+        )
+        if cursor.rowcount != 1:
+            raise LookupError(f"run {run.id} is not stored")
+
+    def get(self, run_id: int) -> Run | None:
+        runs = self._select("WHERE id = ?", run_id)
+        return runs[0] if runs else None
+
+    def recent(self, limit: int) -> Sequence[Run]:
+        return self._select("ORDER BY id DESC LIMIT ?", limit)
+
+    def in_state(self, state: RunState) -> Sequence[Run]:
+        return self._select("WHERE state = ? ORDER BY id", state)
+
+    def _existing(self, run_id: int) -> Run:
+        run = self.get(run_id)
+        if run is None:
+            raise LookupError(f"run {run_id} is not stored")
+        return run
+
+    def _select(self, clause: str, value: int | str) -> list[Run]:
+        # Both parts of the statement are constants from this file.
+        rows = self._connection.execute(
+            f"SELECT {_COLUMNS} FROM runs {clause}",  # noqa: S608
+            (value,),
+        )
+        return [_to_run(row) for row in rows]
+
+
+def _to_run(row: tuple[object, ...]) -> Run:
+    (id_, scenario, event_type, fields, actions, state, done, *times, error) = row
+    created_at, started_at, finished_at = (_to_time(time) for time in times)
+    assert isinstance(id_, int) and isinstance(done, int)  # noqa: S101 - STRICT table
+    assert created_at is not None  # noqa: S101 - NOT NULL
+    return Run(
+        id=id_,
+        scenario=str(scenario),
+        event=Event(str(event_type), json.loads(str(fields))),
+        actions=tuple(json.loads(str(actions))),
+        state=RunState(str(state)),
+        actions_done=done,
+        created_at=created_at,
+        started_at=started_at,
+        finished_at=finished_at,
+        error=None if error is None else str(error),
+    )
+
+
+def _to_text(time: datetime | None) -> str | None:
+    return None if time is None else time.astimezone(UTC).isoformat()
+
+
+def _to_time(text: object) -> datetime | None:
+    return None if text is None else datetime.fromisoformat(str(text))

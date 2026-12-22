@@ -5,23 +5,23 @@
 A **modular monolith**: one Python package, one process, asyncio
 ([ADR-001](docs/adr/001-modular-monolith.md)). The core knows nothing about
 Telegram, HTTP, SQLite, the file system, or the clock. It describes what it
-needs as ports, and adapters provide it.
+needs as [ports](src/ifthendo/application/ports.py), and adapters provide it.
 
 ## 2. Packages and allowed imports
 
 | Package | Role | May import from the project | Exists |
 |---|---|---|---|
-| `domain` | Scenario, event, conditions, run states; pure | nothing | from Phase 1 |
-| `application` | Use cases, and the ports they need (`Protocol`) | `domain` | from Phase 1 |
-| `adapters.<name>` | One external thing each: YAML, SQLite, HTTP, Telegram, clock, folders | `domain`, `application`; never another adapter | from Phase 1 |
-| `bootstrap` | The only place where adapters are connected to the core | `domain`, `application`, all adapters | from Phase 1 |
+| `domain` | Scenario, event, conditions, run states; pure | nothing | yes |
+| `application` | Use cases, and the ports they need (`Protocol`) | `domain` | yes |
+| `adapters.<name>` | One external thing each: scenario files, SQLite, HTTP, `.env`, clock, files | `domain`, `application`; never another adapter | yes |
+| `bootstrap` | The only place where adapters are connected to the core | `domain`, `application`, all adapters | yes |
 | `cli` | Arguments and output | `domain`, `application`, `bootstrap` | yes |
 
 `tests/test_architecture.py` enforces this. Its `RULES` table is the full
 allow-list, including standard library modules and third-party packages:
 
 -   everything not listed is forbidden, and a package without a row fails;
--   `domain` and `application` may not call the clock (`now()`, `today()`),
+-   `domain` and `application` may not call the real clock (`datetime.now()`, `date.today()`),
     `open()`, `input()`, or `print()`;
 -   no package may call `eval()`, `exec()`, `compile()`, or `__import__()`;
 -   relative imports are not used.
@@ -43,22 +43,26 @@ flowchart TD
 Arrows are imports. At run time the core calls the adapters, but only through
 ports it defines itself.
 
-## 3. Path of one event (planned)
+## 3. Path of one event
 
-Built in Phases 2 to 4.
+Today `ifthendo run` creates the event by hand. Triggers and the event key follow
+in Phases 3 and 4.
 
 ``` mermaid
 flowchart TD
-    T["Trigger adapter: new file, time reached"] --> E["Event with a unique key"]
+    T["ifthendo run (later: a trigger adapter)"] --> E["Event"]
     E --> M["Match scenarios, check conditions"]
     M --> P["Store run: pending"]
-    P -->|"key already stored"| X["Skip"]
+    M -->|"do not hold"| X["Nothing stored"]
     P --> R["Store run: running"]
     R --> A["Execute action through a port"]
     A --> S["Store run: succeeded or failed"]
 ```
 
-Run states and what the key does and does not guarantee:
+Secrets take another path: the core sees only their names, and the HTTP adapter
+gets the values from `bootstrap`.
+
+Run states and what they guarantee:
 [DATA_MODEL.md](DATA_MODEL.md) and
 [ADR-006](docs/adr/006-run-semantics.md).
 
@@ -69,10 +73,31 @@ ifthendo/
 ├── src/ifthendo/
 │   ├── __init__.py            # version (its only place)
 │   ├── __main__.py            # python -m ifthendo
-│   └── cli/                   # argument parsing
+│   ├── bootstrap.py           # settings; connects adapters to the core
+│   ├── domain/
+│   │   ├── event.py           # Event, fields of each trigger type
+│   │   ├── condition.py       # operators, Condition.holds
+│   │   ├── template.py        # texts with event fields
+│   │   ├── scenario.py        # Scenario, Action.render, find_problems
+│   │   └── run.py             # Run and its state machine
+│   ├── application/
+│   │   ├── ports.py           # ScenarioSource, ActionExecutor, RunStore, Clock
+│   │   ├── validate.py        # use case: check scenarios
+│   │   └── execute.py         # use cases: run a scenario, mark dead runs
+│   ├── adapters/
+│   │   ├── yaml_files/        # strict_yaml (ADR-007), models (Pydantic), source
+│   │   ├── http_actions/      # client (safe errors, ADR-009), http_request, telegram
+│   │   ├── sqlite/            # migrations, store, exclusive_lock (ADR-010)
+│   │   ├── env_file.py        # NAME=value lines (ADR-008)
+│   │   ├── local_files.py     # the event for a file
+│   │   └── system_clock.py
+│   └── cli/                   # commands and exit codes; output.py: text for people
 ├── tests/
+│   ├── conftest.py            # no network, real secrets, or real data in tests
+│   ├── fakes.py               # fake clock, store, and executor
 │   ├── test_architecture.py   # import rules (§2), and tests of the checker
-│   ├── test_cli.py
+│   ├── unit/                  # domain and use cases, with fakes
+│   ├── integration/           # adapters, a killed process, the commands
 │   └── test_docs.py           # links work, decision records are complete
 ├── scripts/
 │   └── measure_io.py          # evidence for ADR-003 and ADR-005
