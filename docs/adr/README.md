@@ -8,6 +8,7 @@
 | [004](004-schedule-format.md) | Own `every` and `daily` schedules, no cron | 3 | Accepted |
 | [005](005-folder-polling.md) | Poll folders; a file counts when two scans agree | 4 | Accepted |
 | [006](006-run-semantics.md) | No automatic repeat of an interrupted run; missed schedules are skipped | 2--4 | Accepted |
+| [007](007-strict-scenario-files.md) | PyYAML with a strict loader: fewer guesses, no aliases, no repeated keys | 1 | Accepted |
 
 "Phase" is the phase that builds the decision. "Accepted" means decided, not
 implemented.

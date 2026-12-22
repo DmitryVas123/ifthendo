@@ -41,13 +41,18 @@ RULES: dict[str, Rule] = {
         external=PURE_STDLIB | {"asyncio", "contextlib", "logging"},
         pure=True,
     ),
+    "adapters": Rule(),
+    "adapters.yaml_files": Rule(
+        internal=frozenset({"domain", "application"}),
+        external=PURE_STDLIB | {"pathlib", "pydantic", "urllib", "yaml"},
+    ),
     "bootstrap": Rule(
         internal=frozenset({"domain", "application", "adapters.*"}),
         external=PURE_STDLIB | {"os", "pathlib"},
     ),
     "cli": Rule(
         internal=frozenset({"", "domain", "application", "bootstrap"}),
-        external=PURE_STDLIB | {"argparse", "asyncio", "pathlib", "sys"},
+        external=PURE_STDLIB | {"argparse", "asyncio", "io", "pathlib", "sys"},
     ),
 }
 

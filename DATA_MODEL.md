@@ -1,8 +1,8 @@
 # Data model
 
 Authoritative for names, the scenario format, run states, and tables.
-**Nothing here is implemented yet.** It records what was decided, and each
-section names the phase that builds it.
+The scenario format is implemented (Phase 1). Run states and the database are
+decided but not built; each section names its phase.
 
 ## 1. Vocabulary
 
@@ -19,9 +19,10 @@ section names the phase that builds it.
 An *event* comes from outside. A *domain event* (something the core reports,
 such as "run failed") is a different idea and is not used before Phase 5.
 
-## 2. Scenario format (Phase 1)
+## 2. Scenario format
 
-Reasons: [ADR-002](docs/adr/002-scenario-format.md).
+Reasons: [ADR-002](docs/adr/002-scenario-format.md) and
+[ADR-007](docs/adr/007-strict-scenario-files.md).
 
 ``` yaml
 name: new-gpx-file
@@ -38,7 +39,56 @@ do:
 -   Actions run in order and stop at the first failure.
 -   `{file.name}` inserts a known event field. Nothing else is evaluated.
 
-The full list of fields, operators, and parameters is fixed in Phase 1.
+-   `{{` and `}}` write a brace.
+-   `name` uses lowercase letters, digits, and single hyphens (at most 64
+    characters), and is unique in a folder.
+-   Unknown keys are errors. A file is UTF-8 and at most 64 KiB.
+
+A second example, with a schedule and an HTTP request:
+
+``` yaml
+name: morning-ping
+when:
+  schedule: { daily: "07:30" }
+do:
+  - http_request:
+      url: http://localhost:8123/hook
+      method: POST
+      json: { due: "{schedule.due}", source: ifthendo }
+```
+
+### Triggers and their event fields
+
+| Trigger | Parameters | Event fields |
+|---|---|---|
+| `file_created` | `path`: a full path or `~/...`; `pattern`: for the file name, default `*` | `file.name`, `file.path` (text); `file.size` (number, bytes) |
+| `schedule` | exactly one of `every` (`15m`, `2h`) and `daily` (`07:30`) | `schedule.due` (text) |
+
+### Conditions
+
+| Operator | Works with |
+|---|---|
+| `eq`, `ne` | text or number |
+| `gt`, `ge`, `lt`, `le` | number |
+| `contains` | text |
+
+The value must have the type of the field. Text is compared exactly, including
+upper and lower case.
+
+### Actions
+
+| Action | Parameters | May contain `{field}` |
+|---|---|---|
+| `notify_telegram` | `text` | `text` |
+| `http_request` | `url`; `method`: `GET` (default), `POST`, `PUT`, `PATCH`, `DELETE`; `json`: one level of names with text, numbers, or true/false; not with `GET` | values in `json`, never `url` |
+
+Request headers are not supported yet, because they usually hold secrets
+(open item in [MVP_ROADMAP.md](MVP_ROADMAP.md)).
+
+### Windows paths
+
+Write `C:/hikes` or `'C:\hikes'`. In double quotes, YAML treats `\` as the
+start of an escape.
 
 ## 3. Run states (Phase 2)
 

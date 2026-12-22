@@ -5,16 +5,16 @@
 A **modular monolith**: one Python package, one process, asyncio
 ([ADR-001](docs/adr/001-modular-monolith.md)). The core knows nothing about
 Telegram, HTTP, SQLite, the file system, or the clock. It describes what it
-needs as ports, and adapters provide it.
+needs as [ports](src/ifthendo/application/ports.py), and adapters provide it.
 
 ## 2. Packages and allowed imports
 
 | Package | Role | May import from the project | Exists |
 |---|---|---|---|
-| `domain` | Scenario, event, conditions, run states; pure | nothing | from Phase 1 |
-| `application` | Use cases, and the ports they need (`Protocol`) | `domain` | from Phase 1 |
-| `adapters.<name>` | One external thing each: YAML, SQLite, HTTP, Telegram, clock, folders | `domain`, `application`; never another adapter | from Phase 1 |
-| `bootstrap` | The only place where adapters are connected to the core | `domain`, `application`, all adapters | from Phase 1 |
+| `domain` | Scenario, event, conditions, run states; pure | nothing | yes |
+| `application` | Use cases, and the ports they need (`Protocol`) | `domain` | yes |
+| `adapters.<name>` | One external thing each: YAML, SQLite, HTTP, Telegram, clock, folders | `domain`, `application`; never another adapter | `yaml_files` |
+| `bootstrap` | The only place where adapters are connected to the core | `domain`, `application`, all adapters | yes |
 | `cli` | Arguments and output | `domain`, `application`, `bootstrap` | yes |
 
 `tests/test_architecture.py` enforces this. Its `RULES` table is the full
@@ -45,7 +45,9 @@ ports it defines itself.
 
 ## 3. Path of one event (planned)
 
-Built in Phases 2 to 4.
+Built in Phases 2 to 4. Today only `validate` exists: `cli` asks `bootstrap` for
+a scenario source, the YAML adapter checks the form of each file, and the use
+case adds the domain's check of fields and types.
 
 ``` mermaid
 flowchart TD
@@ -69,10 +71,24 @@ ifthendo/
 ├── src/ifthendo/
 │   ├── __init__.py            # version (its only place)
 │   ├── __main__.py            # python -m ifthendo
-│   └── cli/                   # argument parsing
+│   ├── bootstrap.py           # connects adapters to the core
+│   ├── domain/
+│   │   ├── event.py           # Event, fields of each trigger type
+│   │   ├── condition.py       # operators, Condition.holds
+│   │   ├── template.py        # texts with event fields
+│   │   └── scenario.py        # Scenario, find_problems
+│   ├── application/
+│   │   ├── ports.py           # ScenarioSource
+│   │   └── validate.py        # use case: check scenarios
+│   ├── adapters/yaml_files/
+│   │   ├── strict_yaml.py     # text -> plain data (ADR-007)
+│   │   ├── models.py          # Pydantic models -> domain types
+│   │   └── source.py          # files and folders, readable problems
+│   └── cli/                   # argument parsing, output, exit codes
 ├── tests/
 │   ├── test_architecture.py   # import rules (§2), and tests of the checker
-│   ├── test_cli.py
+│   ├── unit/                  # domain and use cases, with fakes
+│   ├── integration/           # YAML files, command line
 │   └── test_docs.py           # links work, decision records are complete
 ├── scripts/
 │   └── measure_io.py          # evidence for ADR-003 and ADR-005

@@ -8,8 +8,7 @@ It is a personal alternative to n8n or Zapier that runs on your own computer,
 and a project for learning software architecture. Why and for whom:
 [PROJECT_VISION.md](PROJECT_VISION.md).
 
-**Status:** foundation only. The command line starts, but it cannot run
-scenarios yet. What comes next: [MVP_ROADMAP.md](MVP_ROADMAP.md).
+**Status:** scenario files can be checked, but not run yet. What comes next: [MVP_ROADMAP.md](MVP_ROADMAP.md).
 
 ## Setup
 
@@ -22,6 +21,16 @@ py -3.12 -m venv .venv
 ```
 
 On Linux or macOS use `python3.12 -m venv .venv` and `.venv/bin/`.
+
+## Usage
+
+``` powershell
+.venv\Scripts\ifthendo validate data\scenarios
+```
+
+`validate` takes one file or a folder and names the file and field of each
+mistake. Exit code: 0 all valid, 1 problems found, 2 path not readable. How to
+write a scenario: [DATA_MODEL.md](DATA_MODEL.md) §2.
 
 ## Development
 

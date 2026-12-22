@@ -11,7 +11,10 @@ license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dynamic = ["version"]
 # Runtime dependencies are added by the phase that needs them.
-dependencies = []
+dependencies = [
+    "pydantic>=2.9",  # checks scenario files (adapters only)
+    "pyyaml>=6.0",    # reads scenario files (adapters only)
+]
 
 [project.scripts]
 ifthendo = "ifthendo.cli:main"
@@ -21,6 +24,7 @@ dev = [
     "mypy>=1.11",
     "pytest>=8.0",
     "ruff>=0.6",
+    "types-pyyaml>=6.0",
 ]
 
 [tool.hatch.version]
