@@ -41,7 +41,9 @@ do:
 def start(folder: Path, action_seconds: float, catch_up: bool) -> subprocess.Popen[str]:
     text = SCENARIO.format(catch_up=str(catch_up).lower())
     (folder / "s.yaml").write_text(text, encoding="utf-8")
-    flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
+    flags = 0
+    if sys.platform == "win32":  # an if statement: mypy checks other systems too
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP
     return subprocess.Popen(
         [sys.executable, "-c", CHILD, str(action_seconds)],
         cwd=folder,

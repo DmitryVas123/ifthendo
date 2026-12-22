@@ -12,12 +12,13 @@ from contextlib import contextmanager
 from types import FrameType
 
 # SIGBREAK is Ctrl+Break, and exists only on Windows. SIGTERM comes from other
-# programs on Linux; on Windows nothing sends it.
-SIGNALS = (
-    signal.SIGINT,
-    signal.SIGTERM,
-    *((signal.SIGBREAK,) if sys.platform == "win32" else ()),
-)
+# programs on Linux; on Windows nothing sends it. An if statement, because
+# mypy understands sys.platform only there.
+SIGNALS: tuple[signal.Signals, ...]
+if sys.platform == "win32":
+    SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGBREAK)
+else:
+    SIGNALS = (signal.SIGINT, signal.SIGTERM)
 
 
 @contextmanager
