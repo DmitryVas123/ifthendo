@@ -2,17 +2,25 @@
 
 import argparse
 import asyncio
+import logging
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from io import TextIOWrapper
 from pathlib import Path
 
 from ifthendo import __version__, bootstrap
 from ifthendo.application.execute import run_scenario
-from ifthendo.application.ports import RunStoreError, ScenarioSourceError
+from ifthendo.application.ports import (
+    ActionExecutor,
+    RunStore,
+    RunStoreError,
+    ScenarioSourceError,
+)
+from ifthendo.application.serve import serve
 from ifthendo.application.validate import validate_scenarios
 from ifthendo.bootstrap import Settings, SettingsError
 from ifthendo.cli import output
+from ifthendo.cli.stopping import stop_on_signals
 from ifthendo.domain.event import Event, schedule_event
 from ifthendo.domain.run import RunState
 from ifthendo.domain.scenario import Scenario
@@ -44,6 +52,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _validate(settings, args.path)
         if args.command == "run":
             return _run(settings, args.path, args.file, args.dry_run)
+        if args.command == "serve":
+            return _serve(settings, args.path)
         return _runs(settings, args.id, args.limit)
     except (ScenarioSourceError, RunStoreError, SettingsError, _UsageError) as error:
         print(f"error: {error}", file=sys.stderr)
@@ -76,6 +86,9 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--dry-run", action="store_true", help="show the actions, send nothing"
     )
+
+    serve_ = commands.add_parser("serve", help="run scheduled scenarios until Ctrl+C")
+    serve_.add_argument("path", type=Path, help="a scenario file or a folder of them")
 
     runs = commands.add_parser("runs", help="show the run history")
     runs.add_argument("id", type=int, nargs="?", help="show one run in detail")
@@ -132,6 +145,55 @@ def _run(settings: Settings, path: Path, file: Path | None, dry_run: bool) -> in
         return EXIT_OK
     _print(output.run_details(run))
     return EXIT_OK if run.state is RunState.SUCCEEDED else EXIT_PROBLEM
+
+
+def _serve(settings: Settings, path: Path) -> int:
+    executors = bootstrap.executors(settings)
+    results = validate_scenarios(
+        bootstrap.scenario_source(path), executors, settings.secrets
+    )
+    scenarios = [result.scenario for result in results if result.scenario]
+    if len(scenarios) < len(results) or any(result.problems for result in results):
+        _print(output.problem_lines(results))
+        print("nothing was started: fix the problems first")
+        return EXIT_PROBLEM
+    _log_to_stderr()
+    with bootstrap.open_store(settings) as store:
+        try:
+            asyncio.run(_serve_until_stopped(scenarios, store, executors))
+        except asyncio.CancelledError:
+            print("stopped at once; a cut-off run is interrupted", file=sys.stderr)
+            return EXIT_INTERRUPTED
+    print("stopped")
+    return EXIT_OK
+
+
+async def _serve_until_stopped(
+    scenarios: Sequence[Scenario],
+    store: RunStore,
+    executors: Mapping[str, ActionExecutor],
+) -> None:
+    stop = asyncio.Event()
+    task = asyncio.current_task()
+    assert task is not None  # noqa: S101 - inside asyncio.run
+    with stop_on_signals(stop, task):
+        # Only now does Ctrl+C stop in order; before, it ends the process.
+        scheduled = sum(s.trigger.type == "schedule" for s in scenarios)
+        print(
+            f"serving {scheduled} scheduled of {len(scenarios)} scenarios; "
+            "Ctrl+C stops after the current run",
+            flush=True,
+        )
+        await serve(scenarios, store, executors, bootstrap.clock(), stop)
+
+
+def _log_to_stderr() -> None:
+    """Our own messages only: other libraries may log addresses with secrets."""
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+    logger = logging.getLogger("ifthendo")
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
 
 
 def _event(scenario: Scenario, file: Path | None) -> Event:

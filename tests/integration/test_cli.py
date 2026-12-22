@@ -195,8 +195,22 @@ def test_only_one_process_runs_scenarios(
     with exclusive_lock(Path("data") / bootstrap.LOCK) as acquired:
         assert acquired
         assert main(["run", scenario, "--file", "a.gpx"]) == 2
-    assert "another ifthendo is running" in capsys.readouterr().err
+        assert main(["serve", scenario]) == 2
+    err = capsys.readouterr().err
+    assert err.count("another ifthendo is running scenarios right now") == 2
+    assert "perhaps ifthendo serve" in err
     assert sent == []
+
+
+def test_serve_starts_nothing_while_a_file_has_problems(
+    scenario: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    Path("bad.yaml").write_text("name: Bad\n", encoding="utf-8")
+    assert main(["serve", "."]) == 1
+    out = capsys.readouterr().out
+    assert "bad.yaml" in out
+    assert "nothing was started: fix the problems first" in out
+    assert not Path("data").exists()
 
 
 def test_history_before_the_first_run(capsys: pytest.CaptureFixture[str]) -> None:

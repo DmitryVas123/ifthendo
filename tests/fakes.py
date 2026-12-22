@@ -1,9 +1,11 @@
 """Fakes for the ports, shared by unit tests."""
 
+import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 
+from ifthendo.application.ports import Handled
 from ifthendo.domain.run import Run, RunState
 from ifthendo.domain.scenario import RenderedValue
 
@@ -21,12 +23,63 @@ class FakeClock:
         self._next += timedelta(seconds=1)
         return now
 
+    def zone(self) -> tzinfo:
+        return UTC
+
+    async def sleep(self, seconds: float) -> None:
+        self._next += timedelta(seconds=seconds)
+
+
+class FakeTime:
+    """Time moves only when the service waits; it stops the service at the end.
+
+    ``suspend`` maps a moment to a duration: once time reaches the moment, it
+    jumps forward, like a computer that went to sleep.
+    """
+
+    def __init__(
+        self,
+        start: datetime,
+        end: datetime,
+        stop: asyncio.Event,
+        suspend: Mapping[datetime, timedelta] | None = None,
+    ) -> None:
+        assert start.tzinfo is not None
+        self._zone = start.tzinfo
+        self.current = start
+        self._end = end
+        self._stop = stop
+        self._suspend = dict(suspend or {})
+        self.waits: list[float] = []
+
+    def now(self) -> datetime:
+        return self.current
+
+    def zone(self) -> tzinfo:
+        return self._zone
+
+    async def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        self._advance(timedelta(seconds=seconds))
+        for moment, duration in list(self._suspend.items()):
+            if self.current >= moment:
+                del self._suspend[moment]
+                self._advance(duration)
+        if self.current >= self._end:
+            self._stop.set()
+        await asyncio.sleep(0)
+
+    def _advance(self, by: timedelta) -> None:
+        # In UTC: with a zone, + adds wall clock time and ignores clock changes.
+        self.current = (self.current.astimezone(UTC) + by).astimezone(self._zone)
+
 
 class FakeStore:
     """Keeps every version of a run that was saved."""
 
     def __init__(self) -> None:
         self.saved: list[Run] = []
+        self.handled: list[tuple[str, str]] = []
 
     def add(self, run: Run) -> Run:
         ids = {saved.id for saved in self.saved}
@@ -48,6 +101,20 @@ class FakeStore:
 
     def in_state(self, state: RunState) -> Sequence[Run]:
         return [run for run in self._latest().values() if run.state is state]
+
+    def handle_once(
+        self, scenario: str, event_key: str, handled_at: datetime, run: Run | None
+    ) -> Handled:
+        if run is not None and run.scenario != scenario:
+            raise ValueError(f"run of '{run.scenario}', not '{scenario}'")
+        if (scenario, event_key) in self.handled:
+            return Handled(first_time=False)
+        self.handled.append((scenario, event_key))
+        return Handled(True, None if run is None else self.add(run))
+
+    def last_event_key(self, scenario: str) -> str | None:
+        keys = [key for name, key in self.handled if name == scenario]
+        return keys[-1] if keys else None
 
 
 class FakeExecutor:

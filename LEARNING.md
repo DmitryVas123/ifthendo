@@ -57,3 +57,22 @@ One short entry per pattern, added when the code first uses it.
     [their use](src/ifthendo/application/execute.py),
     [the test that kills a process](tests/integration/test_sqlite.py),
     [ADR-006](docs/adr/006-run-semantics.md)
+
+## Idempotency (Phase 3)
+
+-   **Problem here:** after a restart, a sleep, or a catch-up, the service may
+    see the same due time again. Without a guard, a message goes out twice.
+-   **Idea:** every event has a key, and the database refuses a second row for
+    the same scenario and key. Asking twice has the same effect as asking once.
+    The row and the run are written in one transaction, so a crash cannot leave
+    one without the other.
+-   **Cost:** one row per event, forever for now, and every event path must
+    produce a stable key.
+-   **Simpler alternative:** keep the last due time in memory. It is forgotten
+    at every restart, which is exactly when repeats happen.
+-   **Watch out:** it prevents a second *run*, not a second *delivery*. A run
+    that was `interrupted` may or may not have reached Telegram.
+-   **See:** [the table](src/ifthendo/adapters/sqlite/migrations.py),
+    [the store](src/ifthendo/adapters/sqlite/store.py),
+    [the tests](tests/integration/test_sqlite.py),
+    [ADR-012](docs/adr/012-handled-events.md)

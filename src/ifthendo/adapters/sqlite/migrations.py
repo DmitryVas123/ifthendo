@@ -29,6 +29,18 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         """,
         "CREATE INDEX runs_by_state ON runs (state)",
     ),
+    (
+        """
+        CREATE TABLE handled_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            scenario TEXT NOT NULL,
+            event_key TEXT NOT NULL,
+            handled_at TEXT NOT NULL,
+            run_id INTEGER REFERENCES runs (id),
+            UNIQUE (scenario, event_key)
+        ) STRICT
+        """,
+    ),
 )
 
 

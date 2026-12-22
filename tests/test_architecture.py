@@ -58,14 +58,16 @@ RULES: dict[str, Rule] = {
         internal=frozenset({"domain", "application"}),
         external=PURE_STDLIB | {"contextlib", "json", "pathlib", "sqlite3"},
     ),
-    "adapters.system_clock": Rule(external=PURE_STDLIB),
+    "adapters.system_clock": Rule(external=PURE_STDLIB | {"asyncio", "tzlocal"}),
     "bootstrap": Rule(
         internal=frozenset({"domain", "application", "adapters.*"}),
         external=PURE_STDLIB | {"contextlib", "os", "pathlib"},
     ),
     "cli": Rule(
         internal=frozenset({"", "domain", "application", "bootstrap"}),
-        external=PURE_STDLIB | {"argparse", "asyncio", "io", "pathlib", "sys"},
+        external=PURE_STDLIB
+        | {"argparse", "asyncio", "contextlib", "io", "logging", "pathlib", "signal"}
+        | {"sys", "types"},
     ),
 }
 

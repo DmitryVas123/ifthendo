@@ -84,9 +84,13 @@ do:
         ("every: 15m", {"every": "15m"}),
         ('daily: "07:30"', {"daily": "07:30"}),
         ("daily: 10:30", {"daily": "10:30"}),  # plain PyYAML reads 630
+        ("every: 2h, catch_up: true", {"every": "2h", "catch_up": True}),
+        ('daily: "07:30", catch_up: false', {"daily": "07:30"}),
     ],
 )
-def test_schedules(tmp_path: Path, schedule: str, params: dict[str, str]) -> None:
+def test_schedules(
+    tmp_path: Path, schedule: str, params: dict[str, str | bool]
+) -> None:
     loaded = load(tmp_path, f"name: a\nwhen: {{ schedule: {{ {schedule} }} }}\n{DO}")
     assert loaded.scenario is not None
     assert loaded.scenario.trigger == Trigger("schedule", params)
@@ -138,6 +142,10 @@ def test_full_paths_are_accepted_on_every_system(tmp_path: Path, path: str) -> N
         (
             f"name: a\nwhen: {{ schedule: {{ daily: 24:00 }} }}\n{DO}",
             ["when.schedule.daily: write a time from 00:00 to 23:59, such as 07:30"],
+        ),
+        (
+            f"name: a\nwhen: {{ schedule: {{ daily: 07:30, catch_up: yes }} }}\n{DO}",
+            ["when.schedule.catch_up: Input should be a valid boolean"],
         ),
         (
             f"name: a\nwhen: {{ file_created: {{ path: hikes }} }}\n{DO}",

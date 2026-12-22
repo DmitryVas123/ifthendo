@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, tzinfo
 from typing import Protocol
 
 from ifthendo.domain.run import Run, RunState
@@ -45,6 +45,16 @@ class ActionExecutor(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class Handled:
+    """What ``RunStore.handle_once`` did."""
+
+    # False: the scenario had already handled this key, and nothing was stored.
+    first_time: bool
+    # The stored run with its id; None for a repeat or an event without a run.
+    run: Run | None = None
+
+
 class RunStore(Protocol):
     """The run history. Every change is durable when the method returns."""
 
@@ -62,6 +72,20 @@ class RunStore(Protocol):
 
     def in_state(self, state: RunState) -> Sequence[Run]: ...
 
+    def handle_once(
+        self, scenario: str, event_key: str, handled_at: datetime, run: Run | None
+    ) -> Handled:
+        """Record that the scenario handled the event, with its run if any.
+
+        The record and the run are stored together or not at all. A key the
+        scenario already handled stores nothing (ADR-012).
+        """
+        ...
+
+    def last_event_key(self, scenario: str) -> str | None:
+        """The key the scenario handled most recently, if any."""
+        ...
+
 
 class RunStoreError(Exception):
     """The run history cannot be opened."""
@@ -70,4 +94,12 @@ class RunStoreError(Exception):
 class Clock(Protocol):
     def now(self) -> datetime:
         """The current time in the computer's time zone, with that zone."""
+        ...
+
+    def zone(self) -> tzinfo:
+        """The computer's time zone, with its daylight saving rules."""
+        ...
+
+    async def sleep(self, seconds: float) -> None:
+        """Wait. Time spent with the computer asleep may or may not count."""
         ...

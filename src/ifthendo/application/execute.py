@@ -23,13 +23,28 @@ async def run_scenario(
     """
     if not scenario.accepts(event):
         return None
-    actions = tuple(action.type for action in scenario.actions)
-    run = store.add(Run(scenario.name, event, actions, clock.now()))
+    run = store.add(new_run(scenario, event, clock))
+    return await execute_run(run, scenario, store, executors, clock)
+
+
+def new_run(scenario: Scenario, event: Event, clock: Clock) -> Run:
+    """A run of the scenario for the event, not stored yet."""
+    return Run(scenario.name, event, _types(scenario), clock.now())
+
+
+async def execute_run(
+    run: Run,
+    scenario: Scenario,
+    store: RunStore,
+    executors: Mapping[str, ActionExecutor],
+    clock: Clock,
+) -> Run:
+    """Execute a stored ``pending`` run with the scenario's actions."""
     run = run.start(clock.now())
     store.save(run)
     try:
         for action in scenario.actions:
-            await executors[action.type].execute(action.render(event))
+            await executors[action.type].execute(action.render(run.event))
             run = run.action_done()
             store.save(run)
     except ActionError as error:
@@ -45,6 +60,37 @@ async def run_scenario(
         run = run.succeed(clock.now())
     store.save(run)
     return run
+
+
+async def resume_pending(
+    scenarios: Mapping[str, Scenario],
+    store: RunStore,
+    executors: Mapping[str, ActionExecutor],
+    clock: Clock,
+) -> Sequence[Run]:
+    """Execute runs left ``pending`` by a crash, oldest first (ADR-011).
+
+    No action of them had started, so this is safe. A run whose scenario is
+    gone, or now has other actions, fails with a reason instead (ADR-013).
+    Call it only while no other process can be running scenarios.
+    """
+    finished: list[Run] = []
+    for run in store.in_state(RunState.PENDING):
+        scenario = scenarios.get(run.scenario)
+        if scenario is None or _types(scenario) != run.actions:
+            failed = run.start(clock.now()).fail(clock.now(), _CHANGED)
+            store.save(failed)
+            finished.append(failed)
+        else:
+            finished.append(await execute_run(run, scenario, store, executors, clock))
+    return finished
+
+
+_CHANGED = "not executed: the scenario is gone or has other actions now"
+
+
+def _types(scenario: Scenario) -> tuple[str, ...]:
+    return tuple(action.type for action in scenario.actions)
 
 
 def recover_interrupted(store: RunStore, clock: Clock) -> Sequence[Run]:

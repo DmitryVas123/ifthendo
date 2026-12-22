@@ -79,19 +79,22 @@ ifthendo/
 │   │   ├── condition.py       # operators, Condition.holds
 │   │   ├── template.py        # texts with event fields
 │   │   ├── scenario.py        # Scenario, Action.render, find_problems
-│   │   └── run.py             # Run and its state machine
+│   │   ├── run.py             # Run and its state machine
+│   │   └── schedule.py        # due times of every and daily, event keys
 │   ├── application/
 │   │   ├── ports.py           # ScenarioSource, ActionExecutor, RunStore, Clock
 │   │   ├── validate.py        # use case: check scenarios
-│   │   └── execute.py         # use cases: run a scenario, mark dead runs
+│   │   ├── execute.py         # use cases: run a scenario, resume or mark leftover runs
+│   │   └── serve.py           # use case: scheduled scenarios, catch-up, the loop
 │   ├── adapters/
 │   │   ├── yaml_files/        # strict_yaml (ADR-007), models (Pydantic), source
 │   │   ├── http_actions/      # client (safe errors, ADR-009), http_request, telegram
 │   │   ├── sqlite/            # migrations, store, exclusive_lock (ADR-010)
 │   │   ├── env_file.py        # NAME=value lines (ADR-008)
 │   │   ├── local_files.py     # the event for a file
-│   │   └── system_clock.py
-│   └── cli/                   # commands and exit codes; output.py: text for people
+│   │   └── system_clock.py    # local zone through tzlocal (ADR-013)
+│   └── cli/                   # commands and exit codes; output.py: text for people;
+│                              # stopping.py: Ctrl+C and Ctrl+Break for serve
 ├── tests/
 │   ├── conftest.py            # no network, real secrets, or real data in tests
 │   ├── fakes.py               # fake clock, store, and executor

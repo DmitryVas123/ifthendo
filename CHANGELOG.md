@@ -4,6 +4,17 @@
 
 ### Added
 
+-   `ifthendo serve PATH` runs scheduled scenarios until Ctrl+C or Ctrl+Break;
+    the first lets the current run finish, the second stops at once.
+-   The service loop for schedules: leftover `pending` runs execute first,
+    then catch-up, then due times with waits of at most a minute (ADR-011,
+    ADR-013). No command starts it yet. The clock uses the computer's zone by
+    name; added `tzlocal`, and `tzdata` became a runtime dependency.
+-   The database records handled events (migration 2), so a scenario handles
+    each event key once (ADR-012). Nothing uses it yet.
+-   Schedules accept `catch_up`; due times for `every` and `daily` are
+    calculated with the daylight saving rules of ADR-011. Nothing runs them
+    yet. Added `tzdata` for tests.
 -   `ifthendo run PATH [--file FILE] [--dry-run]` runs one scenario by hand.
 -   `ifthendo runs [ID]` shows the run history, kept in SQLite.
 -   Secrets from `.env` or the environment; headers use `{ secret: NAME }`.
@@ -16,4 +27,4 @@
     Windows and Ubuntu.
 -   Import rules enforced by a test.
 -   MIT licence.
--   Project documents and ADR-001 to ADR-010.
+-   Project documents and ADR-001 to ADR-011.

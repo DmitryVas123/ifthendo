@@ -132,6 +132,7 @@ class FileCreated(_Model):
 class Schedule(_Model):
     every: Annotated[str, AfterValidator(_every)] | None = None
     daily: Annotated[str, AfterValidator(_time_of_day)] | None = None
+    catch_up: bool = False
 
     @model_validator(mode="after")
     def _one_form(self) -> Self:
@@ -140,7 +141,11 @@ class Schedule(_Model):
         return self
 
     def params(self) -> dict[str, ParamValue]:
-        given = {"every": self.every, "daily": self.daily}
+        given: dict[str, ParamValue | None] = {
+            "every": self.every,
+            "daily": self.daily,
+            "catch_up": self.catch_up or None,
+        }
         return {name: value for name, value in given.items() if value is not None}
 
 
