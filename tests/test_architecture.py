@@ -52,7 +52,8 @@ RULES: dict[str, Rule] = {
         external=PURE_STDLIB | {"asyncio", "httpx", "json", "logging"},
     ),
     "adapters.local_files": Rule(
-        internal=frozenset({"domain"}), external=PURE_STDLIB | {"pathlib"}
+        internal=frozenset({"domain", "application"}),
+        external=PURE_STDLIB | {"fnmatch", "os", "pathlib", "stat"},
     ),
     "adapters.sqlite": Rule(
         internal=frozenset({"domain", "application"}),

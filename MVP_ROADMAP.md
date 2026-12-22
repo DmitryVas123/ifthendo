@@ -35,7 +35,7 @@ The file key and the stop request:
 
 Steps, each with its tests:
 
-1.  **Finding files.** A port and an adapter list a folder's files with size
+1.  **Finding files** (done). A port and an adapter list a folder's files with size
     and modification time; a pure function applies the two-scan rule of
     ADR-005; the key is the path (ADR-014). A half-written file starts nothing.
 2.  **Folders in `serve`.** The loop scans every few seconds; files that

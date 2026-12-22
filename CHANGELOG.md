@@ -4,6 +4,8 @@
 
 ### Added
 
+-   Folder scans with size and modification time from `os.stat`, and the
+    two-scan rule for complete files (ADR-005). Nothing uses them yet.
 -   `ifthendo serve PATH` runs scheduled scenarios until Ctrl+C or Ctrl+Break;
     the first lets the current run finish, the second stops at once.
 -   The service loop for schedules: leftover `pending` runs execute first,

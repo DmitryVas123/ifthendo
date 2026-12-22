@@ -178,6 +178,6 @@ Event keys:
 | Trigger | Key |
 |---|---|
 | `schedule` | The due time in UTC, to the second: `2026-12-22T06:30:00Z` |
-| `file_created` | Decided in Phase 4 |
+| `file_created` | The full path, as the system compares it (without case on Windows): `c:\users\me\hikes\a.gpx`. Each path once ([ADR-014](docs/adr/014-file-key-and-stop-request.md)) |
 
 A run started by hand with `ifthendo run` has no key and no row here.

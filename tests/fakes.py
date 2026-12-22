@@ -1,11 +1,13 @@
 """Fakes for the ports, shared by unit tests."""
 
 import asyncio
+import fnmatch
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, tzinfo
 
-from ifthendo.application.ports import Handled
+from ifthendo.application.ports import FolderError, Handled
+from ifthendo.domain.folder import FileSeen
 from ifthendo.domain.run import Run, RunState
 from ifthendo.domain.scenario import RenderedValue
 
@@ -130,3 +132,17 @@ class FakeExecutor:
         self.calls.append(params)
         if self._error is not None:
             raise self._error
+
+
+class FakeFolders:
+    """Folders as a test sets them, between scans. Unknown folders raise."""
+
+    def __init__(self) -> None:
+        self.files: dict[str, list[FileSeen]] = {}
+
+    def scan(self, folder: str, pattern: str) -> list[FileSeen]:
+        if folder not in self.files:
+            raise FolderError(f"cannot read {folder}: not found")
+        return [
+            seen for seen in self.files[folder] if fnmatch.fnmatch(seen.name, pattern)
+        ]

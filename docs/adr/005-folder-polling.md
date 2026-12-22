@@ -34,7 +34,21 @@ folder without subfolders, 20 scans each:
 | 1,000 | 0.98 ms | 1.37 ms |
 | 10,000 | 10.57 ms | 18.98 ms |
 
-Network drives, cloud folders, and the two-scan rule were not tested.
+Network drives and cloud folders were not tested.
+
+Added in Phase 4: on Windows the folder listing (`DirEntry.stat()`) kept size 0
+and the first modification time while another process wrote 600 KB without
+flushing; only `os.stat` saw the file grow. The two-scan rule therefore needs
+one `os.stat` per matching file. Its cost, same computer, 10 scans each:
+
+| Files | Median with `os.stat` | Maximum |
+|---|---|---|
+| 100 | 0.44 ms | 0.53 ms |
+| 1,000 | 5.12 ms | 7.41 ms |
+| 10,000 | 52.89 ms | 69.70 ms |
+
+A test now has another process write a file in pieces and checks that no two
+scans agree while it writes (Windows 11 and Linux).
 
 ## Consequences
 
