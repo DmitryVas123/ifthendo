@@ -62,7 +62,13 @@ do:
 | Trigger | Parameters | Event fields |
 |---|---|---|
 | `file_created` | `path`: a full path or `~/...`; `pattern`: for the file name, default `*` | `file.name`, `file.path` (text); `file.size` (number, bytes) |
-| `schedule` | exactly one of `every` (`15m`, `2h`) and `daily` (`07:30`) | `schedule.due` (text, local time: `2026-12-22 07:30`) |
+| `schedule` | exactly one of `every` (`15m`, `2h`) and `daily` (`07:30`); `catch_up`: `true` or `false` (default) | `schedule.due` (text, local time: `2026-12-22 07:30`) |
+
+`every` counts from the moment the service starts. `daily` is in the
+computer's time zone: a time skipped by a clock change runs shifted by the gap,
+and a time that occurs twice runs once. Missed times are skipped unless
+`catch_up` is `true`; then one run catches up. Rules:
+[ADR-011](docs/adr/011-schedule-rules-for-serve.md).
 
 ### Conditions
 

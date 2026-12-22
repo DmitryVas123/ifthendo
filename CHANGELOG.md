@@ -4,6 +4,9 @@
 
 ### Added
 
+-   Schedules accept `catch_up`; due times for `every` and `daily` are
+    calculated with the daylight saving rules of ADR-011. Nothing runs them
+    yet. Added `tzdata` for tests.
 -   `ifthendo run PATH [--file FILE] [--dry-run]` runs one scenario by hand.
 -   `ifthendo runs [ID]` shows the run history, kept in SQLite.
 -   Secrets from `.env` or the environment; headers use `{ secret: NAME }`.

@@ -33,7 +33,7 @@ schedules, catch-up, and leftover runs:
 
 Steps, each with its tests:
 
-1.  **Schedule times.** A pure domain function gives the next due time for
+1.  **Schedule times** (done). A pure domain function gives the next due time for
     `every` and `daily`, with the daylight saving rules. `catch_up` joins the
     format and `validate`.
 2.  **Storage.** A migration adds the event key to `runs`, with at most one

@@ -57,7 +57,7 @@ Alternatives:
     `running` runs became `interrupted` and before any scheduled work.
     `ifthendo run` leaves it alone.
 -   **Daylight saving for `daily`.** A local time that does not exist that day
-    runs shifted by the gap (03:30 becomes 04:30). A local time that occurs
+    runs shifted by the gap (02:30 becomes 03:30). A local time that occurs
     twice runs only at its first occurrence. `every` counts elapsed time and
     does not depend on the clock change.
 
