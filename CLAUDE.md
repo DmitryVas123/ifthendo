@@ -12,13 +12,14 @@ silently change either.
 
 ## Working with the owner
 
--   Talk to the owner in Russian. Write code and documents in English.
+-   Use English for everything: conversation, code, and documents.
 -   For a significant decision, show two or three options with trade-offs and
     a recommendation. **Wait for the choice**, then write the ADR and the code.
 -   When a pattern is introduced, explain in simple words what it solves here,
     what it costs, and the simpler alternative. Add it to
     [LEARNING.md](LEARNING.md).
--   Do not push or merge without approval.
+-   Do not push without approval. The owner opens and merges pull requests;
+    never merge into or push to `main`.
 -   Never claim that something works if you did not run it.
 
 ## Scope
