@@ -4,6 +4,10 @@
 
 ### Added
 
+-   The service loop for schedules: leftover `pending` runs execute first,
+    then catch-up, then due times with waits of at most a minute (ADR-011,
+    ADR-013). No command starts it yet. The clock uses the computer's zone by
+    name; added `tzlocal`, and `tzdata` became a runtime dependency.
 -   The database records handled events (migration 2), so a scenario handles
     each event key once (ADR-012). Nothing uses it yet.
 -   Schedules accept `catch_up`; due times for `every` and `daily` are

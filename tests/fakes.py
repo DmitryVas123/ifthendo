@@ -1,8 +1,9 @@
 """Fakes for the ports, shared by unit tests."""
 
+import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 
 from ifthendo.application.ports import Handled
 from ifthendo.domain.run import Run, RunState
@@ -21,6 +22,56 @@ class FakeClock:
         now = self._next
         self._next += timedelta(seconds=1)
         return now
+
+    def zone(self) -> tzinfo:
+        return UTC
+
+    async def sleep(self, seconds: float) -> None:
+        self._next += timedelta(seconds=seconds)
+
+
+class FakeTime:
+    """Time moves only when the service waits; it stops the service at the end.
+
+    ``suspend`` maps a moment to a duration: once time reaches the moment, it
+    jumps forward, like a computer that went to sleep.
+    """
+
+    def __init__(
+        self,
+        start: datetime,
+        end: datetime,
+        stop: asyncio.Event,
+        suspend: Mapping[datetime, timedelta] | None = None,
+    ) -> None:
+        assert start.tzinfo is not None
+        self._zone = start.tzinfo
+        self.current = start
+        self._end = end
+        self._stop = stop
+        self._suspend = dict(suspend or {})
+        self.waits: list[float] = []
+
+    def now(self) -> datetime:
+        return self.current
+
+    def zone(self) -> tzinfo:
+        return self._zone
+
+    async def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        self._advance(timedelta(seconds=seconds))
+        for moment, duration in list(self._suspend.items()):
+            if self.current >= moment:
+                del self._suspend[moment]
+                self._advance(duration)
+        if self.current >= self._end:
+            self._stop.set()
+        await asyncio.sleep(0)
+
+    def _advance(self, by: timedelta) -> None:
+        # In UTC: with a zone, + adds wall clock time and ignores clock changes.
+        self.current = (self.current.astimezone(UTC) + by).astimezone(self._zone)
 
 
 class FakeStore:

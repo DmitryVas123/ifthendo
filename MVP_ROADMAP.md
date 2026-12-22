@@ -39,10 +39,10 @@ Steps, each with its tests:
 2.  **Storage** (done). A table of handled events, unique per scenario and
     key, also gives the last handled `daily` due time
     ([ADR-012](docs/adr/012-handled-events.md)). Pattern: idempotency.
-3.  **Start and loop.** At start: `running` becomes `interrupted`, `pending`
-    runs execute, catch-up runs; then the schedule loop. Fake-clock tests for
-    sleep, a daylight saving change, and a repeated event. Open: how the loop
-    notices that the computer slept.
+3.  **Start and loop** (done). At start: `running` becomes `interrupted`,
+    `pending` runs execute, catch-up runs; then the schedule loop. Fake-clock
+    tests for sleep, a daylight saving change, and a repeated event. Time zone
+    and waits: [ADR-013](docs/adr/013-service-clock.md).
 4.  **`ifthendo serve`.** Takes the lock; Ctrl+C finishes the current run and
     starts no new one. A test stops a real process during a run. Open: how
     Windows tells the process to stop.

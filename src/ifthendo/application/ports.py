@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, tzinfo
 from typing import Protocol
 
 from ifthendo.domain.run import Run, RunState
@@ -94,4 +94,12 @@ class RunStoreError(Exception):
 class Clock(Protocol):
     def now(self) -> datetime:
         """The current time in the computer's time zone, with that zone."""
+        ...
+
+    def zone(self) -> tzinfo:
+        """The computer's time zone, with its daylight saving rules."""
+        ...
+
+    async def sleep(self, seconds: float) -> None:
+        """Wait. Time spent with the computer asleep may or may not count."""
         ...

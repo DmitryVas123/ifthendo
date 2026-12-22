@@ -14,6 +14,7 @@
 | [010](010-one-running-process.md) | One process runs scenarios, guarded by a lock the system releases | 2 | Accepted |
 | [011](011-schedule-rules-for-serve.md) | `every` from service start, catch-up flag, `run` refused during `serve`, leftover `pending` runs executed, daylight saving shifts | 3 | Accepted |
 | [012](012-handled-events.md) | One table of handled events, unique per scenario and key, stored with the run in one transaction | 3 | Accepted |
+| [013](013-service-clock.md) | Local zone from tzlocal and tzdata; waits of at most 60 s; 5 minutes late counts as missed | 3 | Accepted |
 
 "Phase" is the phase that builds the decision. "Accepted" means decided, not
 implemented.
