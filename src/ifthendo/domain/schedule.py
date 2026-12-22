@@ -79,6 +79,12 @@ def last_due(
     return due.astimezone(zone)
 
 
+def schedule_key(due: datetime) -> str:
+    """The event key of a due time: UTC, to the second (ADR-012)."""
+    _require_zone(due)
+    return due.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _require_zone(*moments: datetime) -> None:
     if any(moment.utcoffset() is None for moment in moments):
         raise ValueError("a datetime without a time zone")

@@ -36,9 +36,9 @@ Steps, each with its tests:
 1.  **Schedule times** (done). A pure domain function gives the next due time for
     `every` and `daily`, with the daylight saving rules. `catch_up` joins the
     format and `validate`.
-2.  **Storage.** A migration adds the event key to `runs`, with at most one
-    run per scenario and key, and keeps the last handled `daily` due time.
-    Pattern: idempotency.
+2.  **Storage** (done). A table of handled events, unique per scenario and
+    key, also gives the last handled `daily` due time
+    ([ADR-012](docs/adr/012-handled-events.md)). Pattern: idempotency.
 3.  **Start and loop.** At start: `running` becomes `interrupted`, `pending`
     runs execute, catch-up runs; then the schedule loop. Fake-clock tests for
     sleep, a daylight saving change, and a repeated event. Open: how the loop

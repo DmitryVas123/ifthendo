@@ -4,6 +4,8 @@
 
 ### Added
 
+-   The database records handled events (migration 2), so a scenario handles
+    each event key once (ADR-012). Nothing uses it yet.
 -   Schedules accept `catch_up`; due times for `every` and `daily` are
     calculated with the daylight saving rules of ADR-011. Nothing runs them
     yet. Added `tzdata` for tests.

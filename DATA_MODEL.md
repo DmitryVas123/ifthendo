@@ -1,7 +1,8 @@
 # Data model
 
 Authoritative for names, the scenario format, run states, and tables.
-Implemented so far: the scenario format, run states, and the database. Events
+Implemented so far: the scenario format, run states, the database, and
+schedule times. Events
 are given by hand; triggers follow in Phases 3 and 4.
 
 ## 1. Vocabulary
@@ -159,3 +160,24 @@ folder. The authoritative schema is
 
 Parameters, answers, and addresses are not stored. Event fields are: file names
 and paths appear in the history.
+
+### `handled_events`
+
+One row per scenario and event key that was handled, whether the conditions
+held or not ([ADR-012](docs/adr/012-handled-events.md)).
+
+| Column | Meaning |
+|---|---|
+| `id` | Number, never reused; a higher one was handled later |
+| `scenario`, `event_key` | Unique together |
+| `handled_at` | UTC, ISO 8601 |
+| `run_id` | The run, if the conditions held |
+
+Event keys:
+
+| Trigger | Key |
+|---|---|
+| `schedule` | The due time in UTC, to the second: `2026-12-22T06:30:00Z` |
+| `file_created` | Decided in Phase 4 |
+
+A run started by hand with `ifthendo run` has no key and no row here.

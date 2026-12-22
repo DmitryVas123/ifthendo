@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
+from ifthendo.application.ports import Handled
 from ifthendo.domain.run import Run, RunState
 from ifthendo.domain.scenario import RenderedValue
 
@@ -27,6 +28,7 @@ class FakeStore:
 
     def __init__(self) -> None:
         self.saved: list[Run] = []
+        self.handled: list[tuple[str, str]] = []
 
     def add(self, run: Run) -> Run:
         ids = {saved.id for saved in self.saved}
@@ -48,6 +50,20 @@ class FakeStore:
 
     def in_state(self, state: RunState) -> Sequence[Run]:
         return [run for run in self._latest().values() if run.state is state]
+
+    def handle_once(
+        self, scenario: str, event_key: str, handled_at: datetime, run: Run | None
+    ) -> Handled:
+        if run is not None and run.scenario != scenario:
+            raise ValueError(f"run of '{run.scenario}', not '{scenario}'")
+        if (scenario, event_key) in self.handled:
+            return Handled(first_time=False)
+        self.handled.append((scenario, event_key))
+        return Handled(True, None if run is None else self.add(run))
+
+    def last_event_key(self, scenario: str) -> str | None:
+        keys = [key for name, key in self.handled if name == scenario]
+        return keys[-1] if keys else None
 
 
 class FakeExecutor:

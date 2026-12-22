@@ -10,7 +10,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from ifthendo.domain.schedule import Daily, Every, last_due, next_due, parse_schedule
+from ifthendo.domain.schedule import (
+    Daily,
+    Every,
+    last_due,
+    next_due,
+    parse_schedule,
+    schedule_key,
+)
 
 BERLIN = ZoneInfo("Europe/Berlin")
 START = datetime(2026, 12, 22, 12, 0, tzinfo=BERLIN)
@@ -143,3 +150,11 @@ def test_refuses_a_datetime_without_a_zone(schedule: Every | Daily) -> None:
         next_due(schedule, naive, start=START, zone=BERLIN)
     with pytest.raises(ValueError, match="time zone"):
         last_due(schedule, START, start=naive, zone=BERLIN)
+
+
+def test_the_key_of_a_due_time_is_utc_to_the_second() -> None:
+    due = berlin(12, 22, 7, 30).replace(second=5, microsecond=123)
+    assert schedule_key(due) == "2026-12-22T06:30:05Z"
+    # The two 02:30 of 25 October are two events.
+    first = berlin(10, 25, 2, 30)
+    assert schedule_key(first) != schedule_key(first.replace(fold=1))

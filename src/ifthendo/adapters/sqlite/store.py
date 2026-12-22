@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ifthendo.adapters.sqlite.migrations import migrate
-from ifthendo.application.ports import RunStoreError
+from ifthendo.application.ports import Handled, RunStoreError
 from ifthendo.domain.event import Event
 from ifthendo.domain.run import Run, RunState
 
@@ -47,6 +47,7 @@ class SqliteRunStore:
             self._connection = sqlite3.connect(path, autocommit=True)
             self._connection.execute("PRAGMA journal_mode = WAL")
             self._connection.execute("PRAGMA synchronous = FULL")
+            self._connection.execute("PRAGMA foreign_keys = ON")
             migrate(self._connection)
         except sqlite3.Error as error:
             raise RunStoreError(f"cannot open {path}: {error}") from error
@@ -55,6 +56,39 @@ class SqliteRunStore:
         self._connection.close()
 
     def add(self, run: Run) -> Run:
+        return self._existing(self._insert(run))
+
+    def handle_once(
+        self, scenario: str, event_key: str, handled_at: datetime, run: Run | None
+    ) -> Handled:
+        if run is not None and run.scenario != scenario:
+            raise ValueError(f"run of '{run.scenario}', not '{scenario}'")
+        self._connection.execute("BEGIN IMMEDIATE")
+        try:
+            run_id = None if run is None else self._insert(run)
+            inserted = self._connection.execute(
+                "INSERT INTO handled_events (scenario, event_key, handled_at, run_id) "
+                "VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id",
+                (scenario, event_key, _to_text(handled_at), run_id),
+            ).fetchall()
+            # A repeat: the rollback also removes the run inserted above.
+            self._connection.execute("COMMIT" if inserted else "ROLLBACK")
+        except BaseException:
+            self._connection.execute("ROLLBACK")
+            raise
+        if not inserted:
+            return Handled(first_time=False)
+        return Handled(True, None if run_id is None else self._existing(run_id))
+
+    def last_event_key(self, scenario: str) -> str | None:
+        row = self._connection.execute(
+            "SELECT event_key FROM handled_events WHERE scenario = ? "
+            "ORDER BY id DESC LIMIT 1",
+            (scenario,),
+        ).fetchone()
+        return None if row is None else str(row[0])
+
+    def _insert(self, run: Run) -> int:
         (run_id,) = self._connection.execute(
             "INSERT INTO runs (scenario, event_type, event_fields, actions, state, "
             "actions_done, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
@@ -68,7 +102,8 @@ class SqliteRunStore:
                 _to_text(run.created_at),
             ),
         ).fetchall()[0]
-        return self._existing(run_id)
+        assert isinstance(run_id, int)  # noqa: S101 - INTEGER PRIMARY KEY
+        return run_id
 
     def save(self, run: Run) -> None:
         cursor = self._connection.execute(
