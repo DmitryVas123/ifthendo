@@ -15,16 +15,13 @@ unscheduled ideas in [Project_Backlog.md](Project_Backlog.md).
 |---|---|---|
 | 0 Foundation | Done | Package, tooling, import rules, documents |
 | 1 Scenarios | Done | Format, conditions, `validate` |
-| 2 Manual run | Done except a real Telegram message | `run`, HTTP and Telegram actions, history |
-| 3 Schedule | Done except a real sleep | `serve`, clock, orderly stop |
+| 2 Manual run | Done | `run`, HTTP and Telegram actions, history |
+| 3 Schedule | Done | `serve`, clock, orderly stop |
 | 4 Folders | **Next** | New files, start with Windows: **MVP** |
 | 5 Reliability | Planned | Retries, outbox |
 
 ## Remaining checks by the owner
 
--   Phase 2: send one real Telegram message. It needs the bot token in `.env`.
--   Phase 3: run `ifthendo serve` on real scenarios and put the computer to
-    sleep once while it runs.
 -   Phase 4: register the login task with `scripts\login_task.ps1`, log off
     and on, and check that `data\ifthendo.log` shows the start.
 

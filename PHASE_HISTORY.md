@@ -40,7 +40,7 @@ history in SQLite; secrets by name (ADR-008 to ADR-010). Added httpx.
 | A process killed during an action leaves `interrupted` | Met: tested with a real second process, and tried by hand |
 | No secret in the database or logs | Met for secrets in `.env`: tests search the output, log, and data folder |
 
-Not checked: a real Telegram message (no token yet).
+Checked later, on 2026-12-23: a real Telegram message arrived.
 
 The architecture test had forbidden every method called `now()`, including the
 clock port. It now forbids only `datetime` and `date`.
@@ -57,7 +57,10 @@ tzdata.
 | Fake-clock tests cover sleep, a daylight saving change, and a repeated event | Met: both 2026 clock changes in Europe/Berlin, a jump over a sleep, restarts, and a clock set back |
 | The service is started by hand and stops without losing a run's result | Met: a test stops a real process during a run (Windows and Linux), and the command was tried with Ctrl+Break |
 
-Not checked: the owner's real scenarios with a real sleep of the computer.
+Checked later, on 2026-12-23: the computer slept for 15 minutes while `serve`
+ran a schedule of every 2 minutes. After waking there was one run for the
+latest missed time, and nothing was repeated. That run could not connect, and
+its message was lost; so was one 2 minutes later.
 
 The real-process test found that `serve` announced itself before its Ctrl+C
 handler was installed. CI found two problems that Windows hid: mypy checked
