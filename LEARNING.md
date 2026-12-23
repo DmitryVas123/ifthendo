@@ -76,3 +76,21 @@ One short entry per pattern, added when the code first uses it.
     [the store](src/ifthendo/adapters/sqlite/store.py),
     [the tests](tests/integration/test_sqlite.py),
     [ADR-012](docs/adr/012-handled-events.md)
+
+## Retry with backoff (Phase 4)
+
+-   **Problem here:** the network is often away for some seconds after waking,
+    and a message that could not connect was lost.
+-   **Idea:** try again after a wait, and wait longer each time (5, 15, 30
+    seconds). A short outage costs little time, and a long one is not flooded
+    with tries. Only failures that are safe to repeat are repeated: the error's
+    type, `NotSentError`, says so.
+-   **Cost:** a failure takes longer to show, and a waiting run delays the
+    others.
+-   **Simpler alternative:** fail at once and let the owner run it again.
+    Enough while a person watches.
+-   **Watch out:** "no answer" does not mean "not sent". Repeating it can send
+    the message twice.
+-   **See:** [the retry](src/ifthendo/application/execute.py),
+    [the tests](tests/unit/test_execute.py),
+    [ADR-017](docs/adr/017-retry-not-sent.md)

@@ -10,7 +10,7 @@ import pytest
 
 from ifthendo.adapters.http_actions import HttpRequestExecutor, TelegramExecutor
 from ifthendo.adapters.http_actions.telegram import CHAT_ID, TOKEN
-from ifthendo.application.ports import ActionError
+from ifthendo.application.ports import ActionError, NotSentError
 from ifthendo.domain.scenario import SecretRef
 
 SECRET = "Bearer s3cret-value"
@@ -94,6 +94,9 @@ def test_errors_say_whether_the_request_may_have_arrived(
             call(handler)
         assert BOT not in str(caught.value)
         assert "example.org" not in str(caught.value)
+        # Only this type is tried again (ADR-017).
+        not_sent = message == "nothing was sent"
+        assert isinstance(caught.value, NotSentError) is not_sent
 
 
 def test_a_secret_that_is_no_header_value_is_not_shown() -> None:

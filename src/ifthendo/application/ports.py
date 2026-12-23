@@ -33,6 +33,10 @@ class ActionError(Exception):
     """The action failed. The message is stored, so it never contains a secret."""
 
 
+class NotSentError(ActionError):
+    """Nothing left the computer, so doing the action again is safe (ADR-017)."""
+
+
 class ActionExecutor(Protocol):
     """Executes one type of action."""
 
@@ -42,7 +46,7 @@ class ActionExecutor(Protocol):
         ...
 
     async def execute(self, params: Mapping[str, RenderedValue]) -> None:
-        """Do it once. Raises ActionError."""
+        """Do it once. Raises ActionError; NotSentError only if that is certain."""
         ...
 
 

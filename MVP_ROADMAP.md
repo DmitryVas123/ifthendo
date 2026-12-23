@@ -15,16 +15,13 @@ unscheduled ideas in [Project_Backlog.md](Project_Backlog.md).
 |---|---|---|
 | 0 Foundation | Done | Package, tooling, import rules, documents |
 | 1 Scenarios | Done | Format, conditions, `validate` |
-| 2 Manual run | Done except a real Telegram message | `run`, HTTP and Telegram actions, history |
-| 3 Schedule | Done except a real sleep | `serve`, clock, orderly stop |
+| 2 Manual run | Done | `run`, HTTP and Telegram actions, history |
+| 3 Schedule | Done | `serve`, clock, orderly stop |
 | 4 Folders | **Next** | New files, start with Windows: **MVP** |
 | 5 Reliability | Planned | Retries, outbox |
 
 ## Remaining checks by the owner
 
--   Phase 2: send one real Telegram message. It needs the bot token in `.env`.
--   Phase 3: run `ifthendo serve` on real scenarios and put the computer to
-    sleep once while it runs.
 -   Phase 4: register the login task with `scripts\login_task.ps1`, log off
     and on, and check that `data\ifthendo.log` shows the start.
 
@@ -48,7 +45,10 @@ Steps, each with its tests:
 4.  **Start at login** (done). `pythonw` from Task Scheduler, the log in a
     rotated file, and a script that registers the task
     ([ADR-016](docs/adr/016-start-at-login.md)).
-5.  **7 days of real use** by the owner, without lost or repeated runs.
+5.  **Retry when nothing was sent** (done). The real sleep check lost two
+    messages; a failed connection is now tried again
+    ([ADR-017](docs/adr/017-retry-not-sent.md)).
+6.  **7 days of real use** by the owner, without lost or repeated runs.
 
 Exit criteria:
 -   a half-written file does not start a run;
@@ -61,7 +61,7 @@ Exit criteria:
 Planned in detail when they become the next phase.
 
 -   **Phase 5 --- Reliability.** Exit: a crash at every step is tested.
-    Patterns: retry with backoff, domain events, transactional outbox. Decide
+    Patterns: retry with backoff beyond ADR-017, domain events, transactional outbox. Decide
     first whether the outbox needs its own table: stored `pending` runs
     already do much of its work.
 

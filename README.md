@@ -40,7 +40,8 @@ current folder. For Telegram, copy `.env.example` to `.env` and follow it.
 `validate` takes one file or a folder and names the file and field of each
 mistake. `run --file` tells a `file_created` scenario which file to see; a
 `schedule` scenario runs as if it were due now. `--dry-run` shows the actions and
-sends nothing. `runs` shows the history.
+sends nothing. `runs` shows the history. An action that cannot connect is tried
+again for up to about 90 seconds ([ADR-017](docs/adr/017-retry-not-sent.md)).
 
 `serve` runs the `schedule` and `file_created` scenarios of a folder until it
 is stopped; it starts nothing while a file has problems. Watched folders are

@@ -4,6 +4,9 @@
 
 ### Added
 
+-   An action that could not connect is tried again after 5, 15, and 30
+    seconds. Failures after which a request may have arrived are not repeated
+    (ADR-017).
 -   `serve --log-file PATH` writes its messages to a file rotated at 1 MB;
     `scripts/login_task.ps1` registers a Task Scheduler task that starts
     `serve` hidden at logon (ADR-016). The start and stop messages of `serve`

@@ -1,10 +1,11 @@
 import asyncio
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from fakes import FakeClock, FakeExecutor, FakeStore
+from fakes import FakeClock, FakeExecutor, FakeStore, FakeTime
 from ifthendo.application.execute import recover_interrupted, run_scenario
-from ifthendo.application.ports import ActionError
+from ifthendo.application.ports import ActionError, NotSentError
 from ifthendo.domain.condition import Condition, Operator
 from ifthendo.domain.event import Event, file_event
 from ifthendo.domain.run import Run, RunState
@@ -55,6 +56,45 @@ def test_a_failure_stops_the_remaining_actions() -> None:
     assert run is not None
     assert (run.state, run.actions_done, run.error) == (RunState.FAILED, 1, "HTTP 500")
     assert last.calls == []
+
+
+def execute_in_time(*actions: str, **executors: FakeExecutor) -> tuple[Run, FakeTime]:
+    start = datetime(2026, 12, 23, 21, 30, tzinfo=UTC)
+
+    async def go() -> tuple[Run | None, FakeTime]:
+        time = FakeTime(start, start + timedelta(hours=1), asyncio.Event())
+        item = scenario(*actions)
+        return await run_scenario(item, EVENT, FakeStore(), executors, time), time
+
+    run, time = asyncio.run(go())
+    assert run is not None
+    return run, time
+
+
+def test_an_action_that_was_not_sent_is_tried_again() -> None:
+    first, second = FakeExecutor(), FakeExecutor(NotSentError("offline"), times=2)
+    run, time = execute_in_time("first", "second", first=first, second=second)
+    assert (run.state, run.actions_done, run.error) == (RunState.SUCCEEDED, 2, None)
+    assert time.waits == [5, 15]
+    assert len(second.calls) == 3
+    assert len(first.calls) == 1  # an action that is done is not repeated
+
+
+def test_tries_end_and_the_run_fails() -> None:
+    x = FakeExecutor(NotSentError("offline"))
+    run, time = execute_in_time("x", x=x)
+    assert (run.state, run.error) == (RunState.FAILED, "offline")
+    assert time.waits == [5, 15, 30]
+    assert len(x.calls) == 4
+
+
+@pytest.mark.parametrize("error", [ActionError("no answer"), ValueError("bug")])
+def test_an_action_that_may_have_arrived_is_never_repeated(error: Exception) -> None:
+    x = FakeExecutor(error, times=1)
+    run, time = execute_in_time("x", x=x)
+    assert run.state is RunState.FAILED
+    assert time.waits == []
+    assert len(x.calls) == 1
 
 
 def test_an_unknown_error_is_stored_without_its_text() -> None:

@@ -131,7 +131,7 @@ stateDiagram-v2
 | State | Meaning |
 |---|---|
 | `pending` | Stored, no action started. |
-| `running` | Actions started. |
+| `running` | Actions started, or one waits for its next try ([ADR-017](docs/adr/017-retry-not-sent.md)). |
 | `succeeded` | Every action reported success. |
 | `failed` | An action reported an error; later actions did not start. The error says if a request may have arrived anyway. |
 | `interrupted` | The process stopped during the run. Whether the action took effect is **unknown**. |

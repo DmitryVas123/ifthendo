@@ -139,17 +139,24 @@ class FakeStore:
 
 
 class FakeExecutor:
-    """Remembers what it was asked to do, or raises the given error."""
+    """Remembers what it was asked to do, or raises the given error.
+
+    With ``times``, only the first calls fail.
+    """
 
     secrets: frozenset[str] = frozenset()
 
-    def __init__(self, error: BaseException | None = None) -> None:
+    def __init__(
+        self, error: BaseException | None = None, times: int | None = None
+    ) -> None:
         self.calls: list[Mapping[str, RenderedValue]] = []
         self._error = error
+        self._times = times
 
     async def execute(self, params: Mapping[str, RenderedValue]) -> None:
         self.calls.append(params)
-        if self._error is not None:
+        failing = self._times is None or len(self.calls) <= self._times
+        if self._error is not None and failing:
             raise self._error
 
 
