@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import logging
 import sys
+import time
 from collections.abc import Iterable, Mapping, Sequence
 from io import TextIOWrapper
 from pathlib import Path
@@ -20,7 +21,7 @@ from ifthendo.application.serve import serve
 from ifthendo.application.validate import validate_scenarios
 from ifthendo.bootstrap import Settings, SettingsError
 from ifthendo.cli import output
-from ifthendo.cli.stopping import stop_on_signals
+from ifthendo.cli.stopping import stop_on_request, stop_on_signals
 from ifthendo.domain.event import Event, schedule_event
 from ifthendo.domain.run import RunState
 from ifthendo.domain.scenario import Scenario
@@ -29,6 +30,8 @@ EXIT_OK = 0
 EXIT_PROBLEM = 1  # a scenario has problems, or a run failed
 EXIT_USAGE = 2  # wrong arguments or unreadable path (argparse uses 2 as well)
 EXIT_INTERRUPTED = 130  # Ctrl+C
+
+STOP_WAIT_SECONDS = 60.0  # how long ``stop`` waits for the service (ADR-014)
 
 
 class _UsageError(Exception):
@@ -54,6 +57,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _run(settings, args.path, args.file, args.dry_run)
         if args.command == "serve":
             return _serve(settings, args.path)
+        if args.command == "stop":
+            return _stop(settings)
         return _runs(settings, args.id, args.limit)
     except (ScenarioSourceError, RunStoreError, SettingsError, _UsageError) as error:
         print(f"error: {error}", file=sys.stderr)
@@ -91,6 +96,10 @@ def _parser() -> argparse.ArgumentParser:
         "serve", help="run schedule and folder scenarios until stopped"
     )
     serve_.add_argument("path", type=Path, help="a scenario file or a folder of them")
+
+    commands.add_parser(
+        "stop", help="ask a running serve to stop after the current run"
+    )
 
     runs = commands.add_parser("runs", help="show the run history")
     runs.add_argument("id", type=int, nargs="?", help="show one run in detail")
@@ -161,8 +170,10 @@ def _serve(settings: Settings, path: Path) -> int:
         return EXIT_PROBLEM
     _log_to_stderr()
     with bootstrap.open_store(settings) as store:
+        # A request from before this start is not meant for this service.
+        bootstrap.take_stop_request(settings)
         try:
-            asyncio.run(_serve_until_stopped(scenarios, store, executors))
+            asyncio.run(_serve_until_stopped(settings, scenarios, store, executors))
         except asyncio.CancelledError:
             print("stopped at once; a cut-off run is interrupted", file=sys.stderr)
             return EXIT_INTERRUPTED
@@ -171,6 +182,7 @@ def _serve(settings: Settings, path: Path) -> int:
 
 
 async def _serve_until_stopped(
+    settings: Settings,
     scenarios: Sequence[Scenario],
     store: RunStore,
     executors: Mapping[str, ActionExecutor],
@@ -184,12 +196,43 @@ async def _serve_until_stopped(
         watched = sum(s.trigger.type == "file_created" for s in scenarios)
         print(
             f"serving {scheduled} scheduled and {watched} folder scenarios; "
-            "Ctrl+C stops after the current run",
+            "Ctrl+C or ifthendo stop stops after the current run",
             flush=True,
         )
-        await serve(
-            scenarios, store, executors, bootstrap.clock(), stop, bootstrap.folders()
+        watcher = asyncio.create_task(
+            stop_on_request(stop, lambda: bootstrap.take_stop_request(settings))
         )
+        try:
+            await serve(
+                scenarios,
+                store,
+                executors,
+                bootstrap.clock(),
+                stop,
+                bootstrap.folders(),
+            )
+        finally:
+            watcher.cancel()
+
+
+def _stop(settings: Settings) -> int:
+    if not bootstrap.request_stop(settings):
+        print("no ifthendo serve is running")
+        return EXIT_OK
+    print("asked ifthendo serve to stop after the current run; waiting", flush=True)
+    deadline = time.monotonic() + STOP_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        time.sleep(0.25)
+        if not bootstrap.service_running(settings):
+            # Still there if the lock was held by ``run``, which does not read it.
+            bootstrap.take_stop_request(settings)
+            print("stopped")
+            return EXIT_OK
+    print(
+        f"still running after {STOP_WAIT_SECONDS:.0f} seconds; "
+        "it stops when the current run ends"
+    )
+    return EXIT_PROBLEM
 
 
 def _log_to_stderr() -> None:

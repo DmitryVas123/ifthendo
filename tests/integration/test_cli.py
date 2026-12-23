@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+import threading
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -217,3 +218,51 @@ def test_history_before_the_first_run(capsys: pytest.CaptureFixture[str]) -> Non
     assert main(["runs"]) == 0
     assert "no runs yet in" in capsys.readouterr().out
     assert not Path("data").exists()
+
+
+def test_stop_when_nothing_runs(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["stop"]) == 0
+    assert "no ifthendo serve is running" in capsys.readouterr().out
+    assert not Path("data", bootstrap.STOP_REQUEST).exists()
+
+
+def hold_lock(seconds: float) -> threading.Thread:
+    """Another process's lock, released after ``seconds``."""
+    Path("data").mkdir(exist_ok=True)
+    held = threading.Event()
+
+    def hold() -> None:
+        with exclusive_lock(Path("data") / bootstrap.LOCK) as acquired:
+            assert acquired
+            held.set()
+            threading.Event().wait(seconds)
+
+    thread = threading.Thread(target=hold)
+    thread.start()
+    held.wait(5)
+    return thread
+
+
+def test_stop_waits_until_the_lock_is_free(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    thread = hold_lock(1)
+    assert main(["stop"]) == 0
+    thread.join()
+    assert "stopped" in capsys.readouterr().out.splitlines()[-1]
+    # Nobody took the request (it was not serve); stop removed it.
+    assert not Path("data", bootstrap.STOP_REQUEST).exists()
+
+
+def test_stop_gives_up_after_a_while(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ifthendo.cli.STOP_WAIT_SECONDS", 0.5)
+    thread = hold_lock(3)
+    try:
+        assert main(["stop"]) == 1
+        assert "still running" in capsys.readouterr().out
+        # The request stays: the service takes it after the current run.
+        assert Path("data", bootstrap.STOP_REQUEST).exists()
+    finally:
+        thread.join()

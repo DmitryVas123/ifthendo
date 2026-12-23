@@ -1,4 +1,7 @@
-"""Ctrl+C and Ctrl+Break for ``serve``: the first stops in order, the second at once.
+"""How ``serve`` is asked to stop.
+
+Ctrl+C and Ctrl+Break: the first stops in order, the second at once. A stop
+request from ``ifthendo stop`` (ADR-014) stops in order, like the first.
 
 A kill from outside (Task Manager, Task Scheduler's "End", a shutdown) gives
 the process no chance to react; its run is then ``interrupted`` (ADR-006).
@@ -7,8 +10,8 @@ the process no chance to react; its run is then ``interrupted`` (ADR-006).
 import asyncio
 import signal
 import sys
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from types import FrameType
 
 # SIGBREAK is Ctrl+Break, and exists only on Windows. SIGTERM comes from other
@@ -19,6 +22,28 @@ if sys.platform == "win32":
     SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGBREAK)
 else:
     SIGNALS = (signal.SIGINT, signal.SIGTERM)
+
+
+REQUEST_CHECK_SECONDS = 1.0
+
+
+async def stop_on_request(
+    stop: asyncio.Event,
+    requested: Callable[[], bool],
+    every: float = REQUEST_CHECK_SECONDS,
+) -> None:
+    """Set ``stop`` when ``requested()`` says so; end when ``stop`` is set."""
+    while not stop.is_set():
+        if requested():
+            stop.set()
+            print(
+                "stop requested; stopping after the current run",
+                file=sys.stderr,
+                flush=True,
+            )
+            return
+        with suppress(TimeoutError):
+            await asyncio.wait_for(stop.wait(), every)
 
 
 @contextmanager

@@ -95,7 +95,7 @@ ifthendo/
 │   │   ├── local_files.py     # the event for a file; folder scans (ADR-005)
 │   │   └── system_clock.py    # local zone through tzlocal (ADR-013)
 │   └── cli/                   # commands and exit codes; output.py: text for people;
-│                              # stopping.py: Ctrl+C and Ctrl+Break for serve
+│                              # stopping.py: Ctrl+C, Ctrl+Break, ifthendo stop
 ├── tests/
 │   ├── conftest.py            # no network, real secrets, or real data in tests
 │   ├── fakes.py               # fake clock, store, and executor

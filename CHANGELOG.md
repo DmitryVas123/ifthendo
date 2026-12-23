@@ -4,6 +4,9 @@
 
 ### Added
 
+-   `ifthendo stop` asks a running `serve` to stop after the current run and
+    waits up to 60 seconds for it; a request left from before a start is
+    ignored (ADR-014).
 -   `serve` watches the folders of `file_created` scenarios: every 5 seconds,
     files present at the first scan are known, new complete files run once,
     also those that arrived while the service was off (ADR-005, ADR-014,

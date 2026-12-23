@@ -42,7 +42,7 @@ Steps, each with its tests:
     arrived while the service was off are handled at start; files present at a
     scenario's first scan are recorded as known
     ([ADR-015](docs/adr/015-first-scan-marker.md)).
-3.  **`ifthendo stop`** as in ADR-014. A test stops a real process this way.
+3.  **`ifthendo stop`** (done) as in ADR-014. A test stops a real process this way.
 4.  **Start at login.** A Task Scheduler setup, and where the log goes without
     a console. Open: a hidden process with a log file, or a minimized window.
 5.  **7 days of real use** by the owner, without lost or repeated runs.

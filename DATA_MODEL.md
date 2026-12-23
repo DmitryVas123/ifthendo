@@ -145,6 +145,11 @@ SQLite with numbered migrations
 folder. The authoritative schema is
 [migrations.py](src/ifthendo/adapters/sqlite/migrations.py).
 
+The data folder also holds `ifthendo.lock`, held by the one process that runs
+scenarios ([ADR-010](docs/adr/010-one-running-process.md)), and, for a moment,
+`ifthendo.stop`, a stop request for `serve`
+([ADR-014](docs/adr/014-file-key-and-stop-request.md)).
+
 ### `runs`
 
 | Column | Meaning |

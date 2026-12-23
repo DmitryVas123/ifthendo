@@ -86,6 +86,17 @@ def finish(process: subprocess.Popen[str]) -> tuple[str, str]:
         process.kill()
 
 
+def ifthendo_stop(folder: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "ifthendo", "stop"],
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        timeout=70,
+        check=False,
+    )
+
+
 def runs(folder: Path) -> list[Run]:
     store = SqliteRunStore(folder / "data" / "ifthendo.db")
     try:
@@ -158,3 +169,31 @@ def test_a_file_that_arrived_while_the_service_was_off_runs_once(
     (run,) = runs(tmp_path)
     assert run.state is RunState.SUCCEEDED
     assert run.event.fields["file.name"] == "a.gpx"
+
+
+def test_ifthendo_stop_lets_the_current_run_finish(tmp_path: Path) -> None:
+    process = start(tmp_path, action_seconds=2, catch_up=True)
+    wait_for_line(process, "in action")
+    stopping = ifthendo_stop(tmp_path)
+    assert stopping.returncode == 0, stopping.stderr
+    assert stopping.stdout.splitlines()[-1] == "stopped"
+    out, err = finish(process)
+    assert process.returncode == 0, err
+    assert "action done" in out
+    assert "stop requested" in err
+    (run,) = runs(tmp_path)
+    assert (run.state, run.actions_done) == (RunState.SUCCEEDED, 1)
+
+
+def test_a_stop_request_from_before_the_start_is_ignored(tmp_path: Path) -> None:
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "ifthendo.stop").touch()
+    process = start(tmp_path, action_seconds=0, catch_up=False)
+    assert process.stdout is not None
+    assert process.stdout.readline().startswith("serving")
+    time.sleep(2)  # two checks for a request
+    assert process.poll() is None
+    stopping = ifthendo_stop(tmp_path)
+    assert stopping.returncode == 0, stopping.stderr
+    _, err = finish(process)
+    assert process.returncode == 0, err

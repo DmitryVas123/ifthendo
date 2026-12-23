@@ -52,6 +52,12 @@ Nothing was tested or measured.
 -   A file that is overwritten or re-created under the same name starts
     nothing. To start a scenario again, the file needs a new name.
 -   A stop is seen within one wake-up, a few seconds once folders are scanned.
+    *Changed in step 3:* the command line checks for the request every
+    second, apart from the loop's wake-ups, so that a service without folders,
+    which wakes once a minute, is not near the 60 seconds `stop` waits. The
+    service itself is unchanged.
 -   A `stop` given while the service is still starting can be deleted as left
     over and is then ignored; `stop` reports that the service is still running.
 -   "End", logging off, and a shutdown still kill the process.
+-   `stop` cannot tell `serve` from a `run` holding the lock; it then waits for
+    that run, and deletes the request nobody read.
