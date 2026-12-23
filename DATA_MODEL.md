@@ -148,7 +148,9 @@ folder. The authoritative schema is
 The data folder also holds `ifthendo.lock`, held by the one process that runs
 scenarios ([ADR-010](docs/adr/010-one-running-process.md)), and, for a moment,
 `ifthendo.stop`, a stop request for `serve`
-([ADR-014](docs/adr/014-file-key-and-stop-request.md)).
+([ADR-014](docs/adr/014-file-key-and-stop-request.md)). Started by
+`scripts/login_task.ps1`, `serve` logs to `ifthendo.log` there
+([ADR-016](docs/adr/016-start-at-login.md)).
 
 ### `runs`
 

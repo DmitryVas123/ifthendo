@@ -17,6 +17,7 @@
 | [013](013-service-clock.md) | Local zone from tzlocal and tzdata; waits of at most 60 s; 5 minutes late counts as missed | 3 | Accepted |
 | [014](014-file-key-and-stop-request.md) | A file's event key is its path; `ifthendo stop` writes a stop request the service checks | 4 | Accepted |
 | [015](015-first-scan-marker.md) | The first scan of a folder is a handled event, written with the files present then; scans every 5 s | 4 | Accepted |
+| [016](016-start-at-login.md) | At login, `serve` runs hidden from Task Scheduler (`pythonw`) and logs to a rotated file | 4 | Accepted |
 
 "Phase" is the phase that builds the decision. "Accepted" means decided, not
 implemented.

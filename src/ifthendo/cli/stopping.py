@@ -8,6 +8,7 @@ the process no chance to react; its run is then ``interrupted`` (ADR-006).
 """
 
 import asyncio
+import logging
 import signal
 import sys
 from collections.abc import Callable, Iterator
@@ -26,6 +27,8 @@ else:
 
 REQUEST_CHECK_SECONDS = 1.0
 
+_LOG = logging.getLogger(__name__)
+
 
 async def stop_on_request(
     stop: asyncio.Event,
@@ -36,11 +39,7 @@ async def stop_on_request(
     while not stop.is_set():
         if requested():
             stop.set()
-            print(
-                "stop requested; stopping after the current run",
-                file=sys.stderr,
-                flush=True,
-            )
+            _LOG.info("stop requested; stopping after the current run")
             return
         with suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), every)
@@ -56,10 +55,7 @@ def stop_on_signals(stop: asyncio.Event, task: asyncio.Task[object]) -> Iterator
             task.cancel()
             return
         stop.set()
-        print(
-            "stopping after the current run; press Ctrl+C again to stop now",
-            file=sys.stderr,
-        )
+        _LOG.info("stopping after the current run; press Ctrl+C again to stop now")
 
     if sys.platform == "win32":
         # Windows has no loop.add_signal_handler. Its loop wakes up for a

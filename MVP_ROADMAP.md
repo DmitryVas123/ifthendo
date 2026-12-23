@@ -25,6 +25,8 @@ unscheduled ideas in [Project_Backlog.md](Project_Backlog.md).
 -   Phase 2: send one real Telegram message. It needs the bot token in `.env`.
 -   Phase 3: run `ifthendo serve` on real scenarios and put the computer to
     sleep once while it runs.
+-   Phase 4: register the login task with `scripts\login_task.ps1`, log off
+    and on, and check that `data\ifthendo.log` shows the start.
 
 ## Next phase: Phase 4 --- Folders (MVP)
 
@@ -43,8 +45,9 @@ Steps, each with its tests:
     scenario's first scan are recorded as known
     ([ADR-015](docs/adr/015-first-scan-marker.md)).
 3.  **`ifthendo stop`** (done) as in ADR-014. A test stops a real process this way.
-4.  **Start at login.** A Task Scheduler setup, and where the log goes without
-    a console. Open: a hidden process with a log file, or a minimized window.
+4.  **Start at login** (done). `pythonw` from Task Scheduler, the log in a
+    rotated file, and a script that registers the task
+    ([ADR-016](docs/adr/016-start-at-login.md)).
 5.  **7 days of real use** by the owner, without lost or repeated runs.
 
 Exit criteria:

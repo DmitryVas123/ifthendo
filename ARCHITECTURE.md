@@ -104,6 +104,7 @@ ifthendo/
 │   ├── integration/           # adapters, a killed process, the commands
 │   └── test_docs.py           # links work, decision records are complete
 ├── scripts/
+│   ├── login_task.ps1         # Task Scheduler task for serve (ADR-016)
 │   └── measure_io.py          # evidence for ADR-003 and ADR-005
 └── docs/adr/                  # decision records
 ```

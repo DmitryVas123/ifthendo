@@ -4,6 +4,10 @@
 
 ### Added
 
+-   `serve --log-file PATH` writes its messages to a file rotated at 1 MB;
+    `scripts/login_task.ps1` registers a Task Scheduler task that starts
+    `serve` hidden at logon (ADR-016). The start and stop messages of `serve`
+    now go to the error stream with the other log lines.
 -   `ifthendo stop` asks a running `serve` to stop after the current run and
     waits up to 60 seconds for it; a request left from before a start is
     ignored (ADR-014).

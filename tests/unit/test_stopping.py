@@ -7,12 +7,13 @@ import pytest
 from ifthendo.cli.stopping import stop_on_request
 
 
-def test_a_request_sets_stop(capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_request_sets_stop(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
     stop = asyncio.Event()
     answers = iter([False, False, True])
     asyncio.run(asyncio.wait_for(stop_on_request(stop, lambda: next(answers), 0.01), 5))
     assert stop.is_set()
-    assert "stop requested" in capsys.readouterr().err
+    assert "stop requested" in caplog.text
 
 
 def test_ends_without_a_request_once_stop_is_set() -> None:

@@ -54,6 +54,22 @@ folder, stops in order like the first Ctrl+C and waits up to 60 seconds for
 the service to end. While `serve` runs, `run` is refused. Rules for
 missed times and daylight saving: [ADR-011](docs/adr/011-schedule-rules-for-serve.md).
 
+### Start at login
+
+`serve` can start hidden at every logon and write its messages to
+`data\ifthendo.log` ([ADR-016](docs/adr/016-start-at-login.md)):
+
+``` powershell
+.\scripts\login_task.ps1 -Scenarios data\scenarios   # register, or replace
+Start-ScheduledTask -TaskName 'ifthendo serve'        # start now
+Get-Content data\ifthendo.log -Tail 20               # what it did
+.venv\Scripts\ifthendo stop                          # stop in order
+.\scripts\login_task.ps1 -Remove                    # delete the task
+```
+
+If it does not start, Task Scheduler shows the task's last result: 1 means a
+scenario has problems (they are in the log), 2 wrong use.
+
 Exit codes: 0 done (also `serve` after Ctrl+C, and `stop` when nothing runs),
 1 problems in a scenario, a failed run, or a service still running after
 `stop` waited, 2 wrong use, 130 stopped with Ctrl+C (`serve`: with the second). How to write a scenario: [DATA_MODEL.md](DATA_MODEL.md) §2.
