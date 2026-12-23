@@ -27,11 +27,19 @@ def measure(label: str, action: Callable[[], object], repeats: int) -> None:
 
 
 def scan(folder: Path) -> list[tuple[str, int, int]]:
+    """Sizes from the folder listing: on Windows they can be out of date."""
     with os.scandir(folder) as entries:
         return [
             (entry.name, entry.stat().st_size, entry.stat().st_mtime_ns)
             for entry in entries
         ]
+
+
+def scan_with_stat(folder: Path) -> list[tuple[str, int, int]]:
+    """One os.stat per file, as adapters.local_files does (ADR-005)."""
+    with os.scandir(folder) as entries:
+        facts = [(entry.name, os.stat(entry.path)) for entry in entries]
+    return [(name, stat.st_size, stat.st_mtime_ns) for name, stat in facts]
 
 
 def main() -> None:
@@ -43,6 +51,7 @@ def main() -> None:
             for index in range(count):
                 (folder / f"{index}.gpx").touch()
             measure(f"scan {count} files", partial(scan, folder), 20)
+            measure(f"scan {count} files, os.stat", partial(scan_with_stat, folder), 20)
     with tempfile.TemporaryDirectory() as name:
         connection = sqlite3.connect(Path(name) / "test.db")
         connection.execute("PRAGMA journal_mode = WAL")

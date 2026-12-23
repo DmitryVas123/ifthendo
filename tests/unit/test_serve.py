@@ -4,14 +4,15 @@ Berlin in 2026: 02:00 becomes 03:00 on 29 March; 03:00 becomes 02:00 on 25 Octob
 """
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from fakes import FakeExecutor, FakeStore, FakeTime
+from fakes import FakeExecutor, FakeFolders, FakeStore, FakeTime
 from ifthendo.application.serve import serve
 from ifthendo.domain.condition import Condition, Operator
 from ifthendo.domain.event import schedule_event
+from ifthendo.domain.folder import FileSeen
 from ifthendo.domain.run import Run, RunState
 from ifthendo.domain.scenario import Action, Scenario, Trigger
 from ifthendo.domain.schedule import schedule_key
@@ -37,12 +38,15 @@ def serve_until(
     end: datetime,
     store: FakeStore | None = None,
     suspend: Mapping[datetime, timedelta] | None = None,
+    folders: FakeFolders | None = None,
+    actions: Mapping[datetime, Callable[[], None]] | None = None,
 ) -> tuple[FakeStore, FakeTime, FakeExecutor]:
     store = FakeStore() if store is None else store
+    folders = FakeFolders() if folders is None else folders
     executor = FakeExecutor()
     stop = asyncio.Event()
-    clock = FakeTime(start, end, stop, suspend)
-    asyncio.run(serve(scenarios, store, {"x": executor}, clock, stop))
+    clock = FakeTime(start, end, stop, suspend, actions)
+    asyncio.run(serve(scenarios, store, {"x": executor}, clock, stop, folders))
     return store, clock, executor
 
 
@@ -178,10 +182,10 @@ def test_pending_runs_execute_first_and_changed_scenarios_fail() -> None:
         assert failed.error is not None and "scenario is gone" in failed.error
 
 
-def test_other_triggers_are_left_alone() -> None:
-    files = Scenario("f", Trigger("file_created", {}), (), (Action("x", {}),))
-    store, clock, _ = serve_until([files], berlin(12, 22, 12), berlin(12, 22, 12, 3))
-    assert store.saved == []
+def test_without_folders_the_service_waits_a_minute() -> None:
+    _, clock, _ = serve_until(
+        [timer({"daily": "07:30"})], berlin(12, 22, 12), berlin(12, 22, 12, 3)
+    )
     assert clock.waits == [60, 60, 60]
 
 
@@ -198,7 +202,9 @@ def test_stop_ends_a_wait_at_once() -> None:
         stop = asyncio.Event()
         clock = _SlowWaits(berlin(12, 22, 12), berlin(12, 23, 12), stop)
         service = asyncio.create_task(
-            serve([timer({"every": "15m"})], FakeStore(), {}, clock, stop)
+            serve(
+                [timer({"every": "15m"})], FakeStore(), {}, clock, stop, FakeFolders()
+            )
         )
         await asyncio.sleep(0.01)
         stop.set()
@@ -220,9 +226,142 @@ def test_stop_during_a_run_lets_it_finish_and_starts_nothing_new() -> None:
 
         scenarios = [timer({"every": "15m", "catch_up": True}, name=n) for n in "ab"]
         clock = FakeTime(berlin(12, 22, 12), berlin(12, 23, 12), stop)
-        await serve(scenarios, store, {"x": StopsTheService()}, clock, stop)
+        executors = {"x": StopsTheService()}
+        await serve(scenarios, store, executors, clock, stop, FakeFolders())
         return store
 
     store = asyncio.run(main())
     runs = list(store._latest().values())
     assert [(run.scenario, run.state) for run in runs] == [("a", RunState.SUCCEEDED)]
+
+
+# Folders (ADR-005, ADR-014, ADR-015). Scans are 5 seconds apart.
+NOON = berlin(12, 22, 12)
+WATCH = Scenario(
+    "w",
+    Trigger("file_created", {"path": "/hikes", "pattern": "*.gpx"}),
+    (),
+    (Action("x", {}),),
+)
+MARKER = "first-scan:/hikes|*.gpx"
+
+
+def gpx(name: str, size: int = 10) -> FileSeen:
+    return FileSeen(f"/hikes/{name}", f"/hikes/{name}", name, size, size)
+
+
+def put(folders: FakeFolders, *files: FileSeen) -> Callable[[], None]:
+    return lambda: folders.files.__setitem__("/hikes", list(files))
+
+
+def names(store: FakeStore) -> list[str]:
+    runs = sorted(store._latest().values(), key=lambda run: run.id)
+    return [str(run.event.fields["file.name"]) for run in runs]
+
+
+def at(seconds: int) -> datetime:
+    return NOON + timedelta(seconds=seconds)
+
+
+def test_files_present_at_the_first_scan_start_nothing() -> None:
+    folders = FakeFolders()
+    folders.files["/hikes"] = [gpx("a.gpx"), gpx("b.gpx")]
+    store, clock, _ = serve_until([WATCH], NOON, at(30), folders=folders)
+    assert names(store) == []
+    assert store.handled_keys("w") == {"/hikes/a.gpx", "/hikes/b.gpx", MARKER}
+    assert set(clock.waits) == {5}
+
+
+def test_a_new_file_runs_once_when_two_scans_agree() -> None:
+    folders = FakeFolders()
+    folders.files["/hikes"] = []
+    store, _, _ = serve_until(
+        [WATCH],
+        NOON,
+        at(60),
+        folders=folders,
+        actions={at(12): put(folders, gpx("new.gpx", 42))},
+    )
+    assert names(store) == ["new.gpx"]
+    (run,) = store._latest().values()
+    assert run.event.fields == {
+        "file.name": "new.gpx",
+        "file.path": "/hikes/new.gpx",
+        "file.size": 42,
+    }
+    assert run.created_at >= at(20)  # seen at 15 s, the same at 20 s
+
+
+def test_a_growing_file_runs_only_when_it_stops_changing() -> None:
+    folders = FakeFolders()
+    folders.files["/hikes"] = []
+    growing = {
+        at(seconds): put(folders, gpx("big.gpx", seconds))
+        for seconds in (3, 8, 13, 18, 23)
+    }
+    store, _, _ = serve_until([WATCH], NOON, at(60), folders=folders, actions=growing)
+    assert names(store) == ["big.gpx"]
+    (run,) = store._latest().values()
+    assert run.event.fields["file.size"] == 23
+
+
+def test_files_that_arrived_while_off_run_and_a_restart_repeats_nothing() -> None:
+    folders = FakeFolders()
+    folders.files["/hikes"] = []
+    store, _, _ = serve_until([WATCH], NOON, at(20), folders=folders)
+    folders.files["/hikes"] = [gpx("while-off.gpx")]
+    serve_until([WATCH], at(3600), at(3630), store, folders=folders)
+    serve_until([WATCH], at(7200), at(7230), store, folders=folders)
+    assert names(store) == ["while-off.gpx"]
+
+
+def test_a_file_recreated_at_the_same_path_starts_nothing() -> None:
+    folders = FakeFolders()
+    folders.files["/hikes"] = []
+    store, _, _ = serve_until(
+        [WATCH],
+        NOON,
+        at(90),
+        folders=folders,
+        actions={
+            at(12): put(folders, gpx("a.gpx", 1)),
+            at(40): put(folders),
+            at(52): put(folders, gpx("a.gpx", 2)),
+        },
+    )
+    assert names(store) == ["a.gpx"]
+
+
+def test_a_folder_that_appears_later_has_its_first_scan_then() -> None:
+    folders = FakeFolders()  # /hikes does not exist yet
+    store, _, _ = serve_until(
+        [WATCH],
+        NOON,
+        at(60),
+        folders=folders,
+        actions={
+            at(12): put(folders, gpx("old.gpx")),
+            at(32): put(folders, gpx("old.gpx"), gpx("new.gpx")),
+        },
+    )
+    assert names(store) == ["new.gpx"]
+    assert MARKER in store.handled_keys("w")
+
+
+def test_a_missing_folder_leaves_no_marker() -> None:
+    store, _, _ = serve_until([WATCH], NOON, at(30))
+    assert store.handled_keys("w") == set()
+
+
+def test_a_handled_file_is_not_written_again_at_every_scan() -> None:
+    folders = FakeFolders()
+    folders.files["/hikes"] = []
+    store, _, _ = serve_until(
+        [WATCH],
+        NOON,
+        at(300),
+        folders=folders,
+        actions={at(12): put(folders, gpx("a.gpx"))},
+    )
+    assert names(store) == ["a.gpx"]
+    assert store.handle_calls == 1  # not once per scan for five minutes

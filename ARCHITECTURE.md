@@ -80,21 +80,22 @@ ifthendo/
 │   │   ├── template.py        # texts with event fields
 │   │   ├── scenario.py        # Scenario, Action.render, find_problems
 │   │   ├── run.py             # Run and its state machine
+│   │   ├── folder.py          # files seen in a scan, the two-scan rule
 │   │   └── schedule.py        # due times of every and daily, event keys
 │   ├── application/
-│   │   ├── ports.py           # ScenarioSource, ActionExecutor, RunStore, Clock
+│   │   ├── ports.py           # ScenarioSource, ActionExecutor, RunStore, Folders, Clock
 │   │   ├── validate.py        # use case: check scenarios
 │   │   ├── execute.py         # use cases: run a scenario, resume or mark leftover runs
-│   │   └── serve.py           # use case: scheduled scenarios, catch-up, the loop
+│   │   └── serve.py           # use case: schedules, catch-up, folder scans, the loop
 │   ├── adapters/
 │   │   ├── yaml_files/        # strict_yaml (ADR-007), models (Pydantic), source
 │   │   ├── http_actions/      # client (safe errors, ADR-009), http_request, telegram
 │   │   ├── sqlite/            # migrations, store, exclusive_lock (ADR-010)
 │   │   ├── env_file.py        # NAME=value lines (ADR-008)
-│   │   ├── local_files.py     # the event for a file
+│   │   ├── local_files.py     # the event for a file; folder scans (ADR-005)
 │   │   └── system_clock.py    # local zone through tzlocal (ADR-013)
 │   └── cli/                   # commands and exit codes; output.py: text for people;
-│                              # stopping.py: Ctrl+C and Ctrl+Break for serve
+│                              # stopping.py: Ctrl+C, Ctrl+Break, ifthendo stop
 ├── tests/
 │   ├── conftest.py            # no network, real secrets, or real data in tests
 │   ├── fakes.py               # fake clock, store, and executor
@@ -103,6 +104,7 @@ ifthendo/
 │   ├── integration/           # adapters, a killed process, the commands
 │   └── test_docs.py           # links work, decision records are complete
 ├── scripts/
+│   ├── login_task.ps1         # Task Scheduler task for serve (ADR-016)
 │   └── measure_io.py          # evidence for ADR-003 and ADR-005
 └── docs/adr/                  # decision records
 ```

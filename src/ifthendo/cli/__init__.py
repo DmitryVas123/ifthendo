@@ -3,7 +3,9 @@
 import argparse
 import asyncio
 import logging
+import logging.handlers
 import sys
+import time
 from collections.abc import Iterable, Mapping, Sequence
 from io import TextIOWrapper
 from pathlib import Path
@@ -20,7 +22,7 @@ from ifthendo.application.serve import serve
 from ifthendo.application.validate import validate_scenarios
 from ifthendo.bootstrap import Settings, SettingsError
 from ifthendo.cli import output
-from ifthendo.cli.stopping import stop_on_signals
+from ifthendo.cli.stopping import stop_on_request, stop_on_signals
 from ifthendo.domain.event import Event, schedule_event
 from ifthendo.domain.run import RunState
 from ifthendo.domain.scenario import Scenario
@@ -30,9 +32,16 @@ EXIT_PROBLEM = 1  # a scenario has problems, or a run failed
 EXIT_USAGE = 2  # wrong arguments or unreadable path (argparse uses 2 as well)
 EXIT_INTERRUPTED = 130  # Ctrl+C
 
+LOG_FILE_BYTES = 1_000_000  # then the file is renamed .1, .2, .3 (ADR-016)
+LOG_FILE_BACKUPS = 3
+STOP_WAIT_SECONDS = 60.0  # how long ``stop`` waits for the service (ADR-014)
+
 
 class _UsageError(Exception):
     pass
+
+
+_LOG = logging.getLogger(__name__)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -53,7 +62,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "run":
             return _run(settings, args.path, args.file, args.dry_run)
         if args.command == "serve":
-            return _serve(settings, args.path)
+            return _serve(settings, args.path, args.log_file)
+        if args.command == "stop":
+            return _stop(settings)
         return _runs(settings, args.id, args.limit)
     except (ScenarioSourceError, RunStoreError, SettingsError, _UsageError) as error:
         print(f"error: {error}", file=sys.stderr)
@@ -87,8 +98,19 @@ def _parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="show the actions, send nothing"
     )
 
-    serve_ = commands.add_parser("serve", help="run scheduled scenarios until Ctrl+C")
+    serve_ = commands.add_parser(
+        "serve", help="run schedule and folder scenarios until stopped"
+    )
     serve_.add_argument("path", type=Path, help="a scenario file or a folder of them")
+    serve_.add_argument(
+        "--log-file",
+        type=Path,
+        help="write messages to this file instead of the console (rotated at 1 MB)",
+    )
+
+    commands.add_parser(
+        "stop", help="ask a running serve to stop after the current run"
+    )
 
     runs = commands.add_parser("runs", help="show the run history")
     runs.add_argument("id", type=int, nargs="?", help="show one run in detail")
@@ -147,28 +169,70 @@ def _run(settings: Settings, path: Path, file: Path | None, dry_run: bool) -> in
     return EXIT_OK if run.state is RunState.SUCCEEDED else EXIT_PROBLEM
 
 
-def _serve(settings: Settings, path: Path) -> int:
+def _serve(settings: Settings, path: Path, log_file: Path | None) -> int:
+    """Without a console (``pythonw``, ADR-016) everything goes to ``log_file``."""
+    logger = logging.getLogger("ifthendo")
+    before = list(logger.handlers)
+    try:
+        return _serve_logged(settings, path, log_file)
+    finally:
+        for handler in set(logger.handlers) - set(before):
+            logger.removeHandler(handler)
+            handler.close()
+
+
+def _serve_logged(settings: Settings, path: Path, log_file: Path | None) -> int:
+    if log_file is not None:
+        _start_logging(log_file)
     executors = bootstrap.executors(settings)
     results = validate_scenarios(
         bootstrap.scenario_source(path), executors, settings.secrets
     )
     scenarios = [result.scenario for result in results if result.scenario]
     if len(scenarios) < len(results) or any(result.problems for result in results):
-        _print(output.problem_lines(results))
-        print("nothing was started: fix the problems first")
+        lines = [*output.problem_lines(results), _NOTHING_STARTED]
+        if log_file is None:
+            _print(lines)
+        else:
+            for line in lines:
+                _LOG.error("%s", line)
         return EXIT_PROBLEM
-    _log_to_stderr()
+    if log_file is None:
+        _start_logging(None)
+    try:
+        return _serve_with_lock(settings, scenarios, executors)
+    except (RunStoreError, SettingsError) as error:
+        if log_file is not None:
+            _LOG.error("error: %s", error)
+        raise
+    except Exception:
+        if log_file is not None:
+            _LOG.exception("serve ended with an unexpected error")
+        raise
+
+
+_NOTHING_STARTED = "nothing was started: fix the problems first"
+
+
+def _serve_with_lock(
+    settings: Settings,
+    scenarios: Sequence[Scenario],
+    executors: Mapping[str, ActionExecutor],
+) -> int:
     with bootstrap.open_store(settings) as store:
+        # A request from before this start is not meant for this service.
+        bootstrap.take_stop_request(settings)
         try:
-            asyncio.run(_serve_until_stopped(scenarios, store, executors))
+            asyncio.run(_serve_until_stopped(settings, scenarios, store, executors))
         except asyncio.CancelledError:
-            print("stopped at once; a cut-off run is interrupted", file=sys.stderr)
+            _LOG.warning("stopped at once; a cut-off run is interrupted")
             return EXIT_INTERRUPTED
-    print("stopped")
+    _LOG.info("stopped")
     return EXIT_OK
 
 
 async def _serve_until_stopped(
+    settings: Settings,
     scenarios: Sequence[Scenario],
     store: RunStore,
     executors: Mapping[str, ActionExecutor],
@@ -179,17 +243,62 @@ async def _serve_until_stopped(
     with stop_on_signals(stop, task):
         # Only now does Ctrl+C stop in order; before, it ends the process.
         scheduled = sum(s.trigger.type == "schedule" for s in scenarios)
-        print(
-            f"serving {scheduled} scheduled of {len(scenarios)} scenarios; "
-            "Ctrl+C stops after the current run",
-            flush=True,
+        watched = sum(s.trigger.type == "file_created" for s in scenarios)
+        _LOG.info(
+            "serving %d scheduled and %d folder scenarios; "
+            "Ctrl+C or ifthendo stop stops after the current run",
+            scheduled,
+            watched,
         )
-        await serve(scenarios, store, executors, bootstrap.clock(), stop)
+        watcher = asyncio.create_task(
+            stop_on_request(stop, lambda: bootstrap.take_stop_request(settings))
+        )
+        try:
+            await serve(
+                scenarios,
+                store,
+                executors,
+                bootstrap.clock(),
+                stop,
+                bootstrap.folders(),
+            )
+        finally:
+            watcher.cancel()
 
 
-def _log_to_stderr() -> None:
+def _stop(settings: Settings) -> int:
+    if not bootstrap.request_stop(settings):
+        print("no ifthendo serve is running")
+        return EXIT_OK
+    print("asked ifthendo serve to stop after the current run; waiting", flush=True)
+    deadline = time.monotonic() + STOP_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        time.sleep(0.25)
+        if not bootstrap.service_running(settings):
+            # Still there if the lock was held by ``run``, which does not read it.
+            bootstrap.take_stop_request(settings)
+            print("stopped")
+            return EXIT_OK
+    print(
+        f"still running after {STOP_WAIT_SECONDS:.0f} seconds; "
+        "it stops when the current run ends"
+    )
+    return EXIT_PROBLEM
+
+
+def _start_logging(log_file: Path | None) -> None:
     """Our own messages only: other libraries may log addresses with secrets."""
-    handler = logging.StreamHandler(sys.stderr)
+    handler: logging.Handler
+    if log_file is None:
+        handler = logging.StreamHandler(sys.stderr)
+    else:
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        handler = logging.handlers.RotatingFileHandler(
+            log_file,
+            maxBytes=LOG_FILE_BYTES,
+            backupCount=LOG_FILE_BACKUPS,
+            encoding="utf-8",
+        )
     handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
     logger = logging.getLogger("ifthendo")
     logger.addHandler(handler)

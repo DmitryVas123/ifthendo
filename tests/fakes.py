@@ -1,11 +1,13 @@
 """Fakes for the ports, shared by unit tests."""
 
 import asyncio
-from collections.abc import Mapping, Sequence
+import fnmatch
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, tzinfo
 
-from ifthendo.application.ports import Handled
+from ifthendo.application.ports import FolderError, Handled
+from ifthendo.domain.folder import FileSeen
 from ifthendo.domain.run import Run, RunState
 from ifthendo.domain.scenario import RenderedValue
 
@@ -34,7 +36,8 @@ class FakeTime:
     """Time moves only when the service waits; it stops the service at the end.
 
     ``suspend`` maps a moment to a duration: once time reaches the moment, it
-    jumps forward, like a computer that went to sleep.
+    jumps forward, like a computer that went to sleep. ``actions`` maps a
+    moment to something that happens then, such as a new file.
     """
 
     def __init__(
@@ -43,6 +46,7 @@ class FakeTime:
         end: datetime,
         stop: asyncio.Event,
         suspend: Mapping[datetime, timedelta] | None = None,
+        actions: Mapping[datetime, Callable[[], None]] | None = None,
     ) -> None:
         assert start.tzinfo is not None
         self._zone = start.tzinfo
@@ -50,6 +54,7 @@ class FakeTime:
         self._end = end
         self._stop = stop
         self._suspend = dict(suspend or {})
+        self._actions = dict(actions or {})
         self.waits: list[float] = []
 
     def now(self) -> datetime:
@@ -65,6 +70,10 @@ class FakeTime:
             if self.current >= moment:
                 del self._suspend[moment]
                 self._advance(duration)
+        for moment, action in list(self._actions.items()):
+            if self.current >= moment:
+                del self._actions[moment]
+                action()
         if self.current >= self._end:
             self._stop.set()
         await asyncio.sleep(0)
@@ -80,6 +89,7 @@ class FakeStore:
     def __init__(self) -> None:
         self.saved: list[Run] = []
         self.handled: list[tuple[str, str]] = []
+        self.handle_calls = 0
 
     def add(self, run: Run) -> Run:
         ids = {saved.id for saved in self.saved}
@@ -105,6 +115,7 @@ class FakeStore:
     def handle_once(
         self, scenario: str, event_key: str, handled_at: datetime, run: Run | None
     ) -> Handled:
+        self.handle_calls += 1
         if run is not None and run.scenario != scenario:
             raise ValueError(f"run of '{run.scenario}', not '{scenario}'")
         if (scenario, event_key) in self.handled:
@@ -115,6 +126,16 @@ class FakeStore:
     def last_event_key(self, scenario: str) -> str | None:
         keys = [key for name, key in self.handled if name == scenario]
         return keys[-1] if keys else None
+
+    def handled_keys(self, scenario: str) -> set[str]:
+        return {key for name, key in self.handled if name == scenario}
+
+    def record_known(
+        self, scenario: str, event_keys: Iterable[str], handled_at: datetime
+    ) -> None:
+        for key in list(event_keys):
+            if (scenario, key) not in self.handled:
+                self.handled.append((scenario, key))
 
 
 class FakeExecutor:
@@ -130,3 +151,17 @@ class FakeExecutor:
         self.calls.append(params)
         if self._error is not None:
             raise self._error
+
+
+class FakeFolders:
+    """Folders as a test sets them, between scans. Unknown folders raise."""
+
+    def __init__(self) -> None:
+        self.files: dict[str, list[FileSeen]] = {}
+
+    def scan(self, folder: str, pattern: str) -> list[FileSeen]:
+        if folder not in self.files:
+            raise FolderError(f"cannot read {folder}: not found")
+        return [
+            seen for seen in self.files[folder] if fnmatch.fnmatch(seen.name, pattern)
+        ]

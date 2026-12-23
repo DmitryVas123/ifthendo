@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ifthendo.adapters.env_file import EnvFileError, read_env_file
 from ifthendo.adapters.http_actions import HttpRequestExecutor, TelegramExecutor
-from ifthendo.adapters.local_files import event_for_file
+from ifthendo.adapters.local_files import LocalFolders, event_for_file
 from ifthendo.adapters.sqlite import SqliteRunStore, exclusive_lock
 from ifthendo.adapters.system_clock import SystemClock
 from ifthendo.adapters.yaml_files import YamlScenarioSource
@@ -16,6 +16,7 @@ from ifthendo.application.execute import recover_interrupted
 from ifthendo.application.ports import (
     ActionExecutor,
     Clock,
+    Folders,
     RunStore,
     RunStoreError,
     ScenarioSource,
@@ -26,6 +27,7 @@ ENV_PREFIX = "IFTHENDO_"
 DATA_DIR = "IFTHENDO_DATA_DIR"
 DATABASE = "ifthendo.db"
 LOCK = "ifthendo.lock"
+STOP_REQUEST = "ifthendo.stop"  # ADR-014
 
 
 class SettingsError(Exception):
@@ -40,6 +42,10 @@ class Settings:
     @property
     def database(self) -> Path:
         return self.data_dir / DATABASE
+
+    @property
+    def stop_request(self) -> Path:
+        return self.data_dir / STOP_REQUEST
 
 
 def load_settings(folder: Path) -> Settings:
@@ -76,6 +82,10 @@ def clock() -> Clock:
     return SystemClock()
 
 
+def folders() -> Folders:
+    return LocalFolders()
+
+
 def file_event(path: Path) -> Event:
     return event_for_file(path)
 
@@ -96,6 +106,31 @@ def open_store(settings: Settings) -> Iterator[RunStore]:
             yield store
         finally:
             store.close()
+
+
+def service_running(settings: Settings) -> bool:
+    """True while another process holds the lock: ``serve``, or a ``run``."""
+    if not settings.data_dir.exists():
+        return False
+    with exclusive_lock(settings.data_dir / LOCK) as acquired:
+        return not acquired
+
+
+def request_stop(settings: Settings) -> bool:
+    """Ask a running service to stop (ADR-014); False if nothing is running."""
+    if not service_running(settings):
+        return False
+    settings.stop_request.touch()
+    return True
+
+
+def take_stop_request(settings: Settings) -> bool:
+    """True once for each stop request; the request is deleted."""
+    try:
+        settings.stop_request.unlink()
+    except FileNotFoundError:
+        return False
+    return True
 
 
 @contextmanager

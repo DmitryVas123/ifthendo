@@ -1,10 +1,11 @@
 """Ports: what the use cases need, without saying who provides it."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from typing import Protocol
 
+from ifthendo.domain.folder import FileSeen
 from ifthendo.domain.run import Run, RunState
 from ifthendo.domain.scenario import Problem, RenderedValue, Scenario
 
@@ -86,9 +87,35 @@ class RunStore(Protocol):
         """The key the scenario handled most recently, if any."""
         ...
 
+    def handled_keys(self, scenario: str) -> set[str]:
+        """Every key the scenario handled."""
+        ...
+
+    def record_known(
+        self, scenario: str, event_keys: Iterable[str], handled_at: datetime
+    ) -> None:
+        """Mark the keys as handled without runs, all in one transaction.
+
+        Keys handled before stay as they are (ADR-015).
+        """
+        ...
+
 
 class RunStoreError(Exception):
     """The run history cannot be opened."""
+
+
+class FolderError(Exception):
+    """A folder cannot be read. The message names the folder and the reason."""
+
+
+class Folders(Protocol):
+    def scan(self, folder: str, pattern: str) -> Sequence[FileSeen]:
+        """The files directly in the folder whose names match the pattern.
+
+        Raises FolderError. A file that disappears during the scan is left out.
+        """
+        ...
 
 
 class Clock(Protocol):

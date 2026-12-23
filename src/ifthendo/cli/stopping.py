@@ -1,14 +1,18 @@
-"""Ctrl+C and Ctrl+Break for ``serve``: the first stops in order, the second at once.
+"""How ``serve`` is asked to stop.
+
+Ctrl+C and Ctrl+Break: the first stops in order, the second at once. A stop
+request from ``ifthendo stop`` (ADR-014) stops in order, like the first.
 
 A kill from outside (Task Manager, Task Scheduler's "End", a shutdown) gives
 the process no chance to react; its run is then ``interrupted`` (ADR-006).
 """
 
 import asyncio
+import logging
 import signal
 import sys
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from types import FrameType
 
 # SIGBREAK is Ctrl+Break, and exists only on Windows. SIGTERM comes from other
@@ -21,6 +25,26 @@ else:
     SIGNALS = (signal.SIGINT, signal.SIGTERM)
 
 
+REQUEST_CHECK_SECONDS = 1.0
+
+_LOG = logging.getLogger(__name__)
+
+
+async def stop_on_request(
+    stop: asyncio.Event,
+    requested: Callable[[], bool],
+    every: float = REQUEST_CHECK_SECONDS,
+) -> None:
+    """Set ``stop`` when ``requested()`` says so; end when ``stop`` is set."""
+    while not stop.is_set():
+        if requested():
+            stop.set()
+            _LOG.info("stop requested; stopping after the current run")
+            return
+        with suppress(TimeoutError):
+            await asyncio.wait_for(stop.wait(), every)
+
+
 @contextmanager
 def stop_on_signals(stop: asyncio.Event, task: asyncio.Task[object]) -> Iterator[None]:
     """While inside, the first signal sets ``stop`` and the second cancels ``task``."""
@@ -31,10 +55,7 @@ def stop_on_signals(stop: asyncio.Event, task: asyncio.Task[object]) -> Iterator
             task.cancel()
             return
         stop.set()
-        print(
-            "stopping after the current run; press Ctrl+C again to stop now",
-            file=sys.stderr,
-        )
+        _LOG.info("stopping after the current run; press Ctrl+C again to stop now")
 
     if sys.platform == "win32":
         # Windows has no loop.add_signal_handler. Its loop wakes up for a
