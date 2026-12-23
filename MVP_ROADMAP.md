@@ -45,7 +45,10 @@ Steps, each with its tests:
 4.  **Start at login** (done). `pythonw` from Task Scheduler, the log in a
     rotated file, and a script that registers the task
     ([ADR-016](docs/adr/016-start-at-login.md)).
-5.  **7 days of real use** by the owner, without lost or repeated runs.
+5.  **Retry when nothing was sent** (done). The real sleep check lost two
+    messages; a failed connection is now tried again
+    ([ADR-017](docs/adr/017-retry-not-sent.md)).
+6.  **7 days of real use** by the owner, without lost or repeated runs.
 
 Exit criteria:
 -   a half-written file does not start a run;
@@ -58,7 +61,7 @@ Exit criteria:
 Planned in detail when they become the next phase.
 
 -   **Phase 5 --- Reliability.** Exit: a crash at every step is tested.
-    Patterns: retry with backoff, domain events, transactional outbox. Decide
+    Patterns: retry with backoff beyond ADR-017, domain events, transactional outbox. Decide
     first whether the outbox needs its own table: stored `pending` runs
     already do much of its work.
 

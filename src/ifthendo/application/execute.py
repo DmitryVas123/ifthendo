@@ -1,12 +1,24 @@
 """Use case: run one scenario for one event, and record what happened."""
 
 import asyncio
+import logging
 from collections.abc import Mapping, Sequence
 
-from ifthendo.application.ports import ActionError, ActionExecutor, Clock, RunStore
+from ifthendo.application.ports import (
+    ActionError,
+    ActionExecutor,
+    Clock,
+    NotSentError,
+    RunStore,
+)
 from ifthendo.domain.event import Event
 from ifthendo.domain.run import Run, RunState
-from ifthendo.domain.scenario import Scenario
+from ifthendo.domain.scenario import RenderedValue, Scenario
+
+# Seconds to wait before each new try of an action that was not sent (ADR-017).
+RETRY_DELAYS = (5.0, 15.0, 30.0)
+
+log = logging.getLogger(__name__)
 
 
 async def run_scenario(
@@ -44,7 +56,9 @@ async def execute_run(
     store.save(run)
     try:
         for action in scenario.actions:
-            await executors[action.type].execute(action.render(run.event))
+            await _execute_action(
+                executors[action.type], action.render(run.event), run, clock
+            )
             run = run.action_done()
             store.save(run)
     except ActionError as error:
@@ -60,6 +74,30 @@ async def execute_run(
         run = run.succeed(clock.now())
     store.save(run)
     return run
+
+
+async def _execute_action(
+    executor: ActionExecutor,
+    params: Mapping[str, RenderedValue],
+    run: Run,
+    clock: Clock,
+) -> None:
+    """Try again only after ``NotSentError``: any other error may have had an effect."""
+    for delay in RETRY_DELAYS:
+        try:
+            await executor.execute(params)
+        except NotSentError as error:
+            log.warning(
+                "%s: run %d: %s; next try in %.0f s",
+                run.scenario,
+                run.id,
+                error,
+                delay,
+            )
+            await clock.sleep(delay)
+        else:
+            return
+    await executor.execute(params)
 
 
 async def resume_pending(

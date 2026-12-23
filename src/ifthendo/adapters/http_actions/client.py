@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from ifthendo.application.ports import ActionError
+from ifthendo.application.ports import ActionError, NotSentError
 
 TIMEOUT_S = 10.0  # for each step: connect, write, read
 TOTAL_TIMEOUT_S = 30.0
@@ -53,7 +53,7 @@ async def send(
                     break
             return Response(response.status_code, body)
     except (httpx.ConnectError, httpx.ConnectTimeout):
-        raise ActionError("could not connect; nothing was sent") from None
+        raise NotSentError("could not connect; nothing was sent") from None
     except (httpx.TimeoutException, TimeoutError):
         raise ActionError("no answer in time; it may have arrived") from None
     except httpx.TransportError:
