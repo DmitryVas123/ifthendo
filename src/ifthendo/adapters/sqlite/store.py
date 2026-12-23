@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -87,6 +87,28 @@ class SqliteRunStore:
             (scenario,),
         ).fetchone()
         return None if row is None else str(row[0])
+
+    def handled_keys(self, scenario: str) -> set[str]:
+        rows = self._connection.execute(
+            "SELECT event_key FROM handled_events WHERE scenario = ?", (scenario,)
+        )
+        return {str(key) for (key,) in rows}
+
+    def record_known(
+        self, scenario: str, event_keys: Iterable[str], handled_at: datetime
+    ) -> None:
+        when = _to_text(handled_at)
+        self._connection.execute("BEGIN IMMEDIATE")
+        try:
+            self._connection.executemany(
+                "INSERT INTO handled_events (scenario, event_key, handled_at) "
+                "VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                ((scenario, key, when) for key in event_keys),
+            )
+            self._connection.execute("COMMIT")
+        except BaseException:
+            self._connection.execute("ROLLBACK")
+            raise
 
     def _insert(self, run: Run) -> int:
         (run_id,) = self._connection.execute(

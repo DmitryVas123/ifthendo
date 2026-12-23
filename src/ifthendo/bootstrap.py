@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ifthendo.adapters.env_file import EnvFileError, read_env_file
 from ifthendo.adapters.http_actions import HttpRequestExecutor, TelegramExecutor
-from ifthendo.adapters.local_files import event_for_file
+from ifthendo.adapters.local_files import LocalFolders, event_for_file
 from ifthendo.adapters.sqlite import SqliteRunStore, exclusive_lock
 from ifthendo.adapters.system_clock import SystemClock
 from ifthendo.adapters.yaml_files import YamlScenarioSource
@@ -16,6 +16,7 @@ from ifthendo.application.execute import recover_interrupted
 from ifthendo.application.ports import (
     ActionExecutor,
     Clock,
+    Folders,
     RunStore,
     RunStoreError,
     ScenarioSource,
@@ -74,6 +75,10 @@ def executors(settings: Settings) -> Mapping[str, ActionExecutor]:
 
 def clock() -> Clock:
     return SystemClock()
+
+
+def folders() -> Folders:
+    return LocalFolders()
 
 
 def file_event(path: Path) -> Event:

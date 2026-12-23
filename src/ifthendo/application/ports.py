@@ -1,6 +1,6 @@
 """Ports: what the use cases need, without saying who provides it."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from typing import Protocol
@@ -85,6 +85,19 @@ class RunStore(Protocol):
 
     def last_event_key(self, scenario: str) -> str | None:
         """The key the scenario handled most recently, if any."""
+        ...
+
+    def handled_keys(self, scenario: str) -> set[str]:
+        """Every key the scenario handled."""
+        ...
+
+    def record_known(
+        self, scenario: str, event_keys: Iterable[str], handled_at: datetime
+    ) -> None:
+        """Mark the keys as handled without runs, all in one transaction.
+
+        Keys handled before stay as they are (ADR-015).
+        """
         ...
 
 

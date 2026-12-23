@@ -87,7 +87,9 @@ def _parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="show the actions, send nothing"
     )
 
-    serve_ = commands.add_parser("serve", help="run scheduled scenarios until Ctrl+C")
+    serve_ = commands.add_parser(
+        "serve", help="run schedule and folder scenarios until stopped"
+    )
     serve_.add_argument("path", type=Path, help="a scenario file or a folder of them")
 
     runs = commands.add_parser("runs", help="show the run history")
@@ -179,12 +181,15 @@ async def _serve_until_stopped(
     with stop_on_signals(stop, task):
         # Only now does Ctrl+C stop in order; before, it ends the process.
         scheduled = sum(s.trigger.type == "schedule" for s in scenarios)
+        watched = sum(s.trigger.type == "file_created" for s in scenarios)
         print(
-            f"serving {scheduled} scheduled of {len(scenarios)} scenarios; "
+            f"serving {scheduled} scheduled and {watched} folder scenarios; "
             "Ctrl+C stops after the current run",
             flush=True,
         )
-        await serve(scenarios, store, executors, bootstrap.clock(), stop)
+        await serve(
+            scenarios, store, executors, bootstrap.clock(), stop, bootstrap.folders()
+        )
 
 
 def _log_to_stderr() -> None:

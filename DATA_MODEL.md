@@ -1,8 +1,8 @@
 # Data model
 
 Authoritative for names, the scenario format, run states, and tables.
-Implemented so far: the scenario format, run states, the database, and
-schedule times. Events
+Implemented so far: the scenario format, run states, the database, schedule
+times, and folder scans. Events
 are given by hand; triggers follow in Phases 3 and 4.
 
 ## 1. Vocabulary
@@ -180,4 +180,7 @@ Event keys:
 | `schedule` | The due time in UTC, to the second: `2026-12-22T06:30:00Z` |
 | `file_created` | The full path, as the system compares it (without case on Windows): `c:\users\me\hikes\a.gpx`. Each path once ([ADR-014](docs/adr/014-file-key-and-stop-request.md)) |
 
-A run started by hand with `ifthendo run` has no key and no row here.
+A run started by hand with `ifthendo run` has no key and no row here. A row
+with the key `first-scan:<folder>|<pattern>` and no run records that a
+scenario's folder was scanned for the first time; the files present then have
+rows without runs ([ADR-015](docs/adr/015-first-scan-marker.md)).

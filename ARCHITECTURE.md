@@ -86,7 +86,7 @@ ifthendo/
 │   │   ├── ports.py           # ScenarioSource, ActionExecutor, RunStore, Folders, Clock
 │   │   ├── validate.py        # use case: check scenarios
 │   │   ├── execute.py         # use cases: run a scenario, resume or mark leftover runs
-│   │   └── serve.py           # use case: scheduled scenarios, catch-up, the loop
+│   │   └── serve.py           # use case: schedules, catch-up, folder scans, the loop
 │   ├── adapters/
 │   │   ├── yaml_files/        # strict_yaml (ADR-007), models (Pydantic), source
 │   │   ├── http_actions/      # client (safe errors, ADR-009), http_request, telegram

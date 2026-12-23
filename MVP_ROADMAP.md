@@ -38,10 +38,10 @@ Steps, each with its tests:
 1.  **Finding files** (done). A port and an adapter list a folder's files with size
     and modification time; a pure function applies the two-scan rule of
     ADR-005; the key is the path (ADR-014). A half-written file starts nothing.
-2.  **Folders in `serve`.** The loop scans every few seconds; files that
+2.  **Folders in `serve`** (done). The loop scans every 5 seconds; files that
     arrived while the service was off are handled at start; files present at a
-    scenario's first scan are recorded as known. Open: how the first scan is
-    remembered, also for an empty folder.
+    scenario's first scan are recorded as known
+    ([ADR-015](docs/adr/015-first-scan-marker.md)).
 3.  **`ifthendo stop`** as in ADR-014. A test stops a real process this way.
 4.  **Start at login.** A Task Scheduler setup, and where the log goes without
     a console. Open: a hidden process with a log file, or a minimized window.

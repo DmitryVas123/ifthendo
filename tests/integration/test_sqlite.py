@@ -222,3 +222,27 @@ def test_a_database_from_phase_2_is_upgraded(
     assert store.get(1) == replace(NEW, id=1)
     assert store.handle_once("s", "k1", START, NEW) == Handled(True, replace(NEW, id=2))
     store.close()
+
+
+def test_known_keys_are_recorded_together_and_kept(store: RunStore) -> None:
+    store.handle_once("s", "/a", START, NEW)
+    store.record_known("s", ["/a", "/b", "first-scan:~/x|*"], START)
+    assert store.handled_keys("s") == {"/a", "/b", "first-scan:~/x|*"}
+    assert store.handled_keys("t") == set()
+    assert store.handle_once("s", "/b", START, NEW) == Handled(first_time=False)
+    assert len(store.recent(10)) == 1
+
+
+def test_a_failure_while_recording_known_keys_records_none(tmp_path: Path) -> None:
+    path = tmp_path / "runs.db"
+    store = SqliteRunStore(path)
+    connection = sqlite3.connect(path, autocommit=True)
+    connection.execute(
+        "CREATE TRIGGER fail BEFORE INSERT ON handled_events "
+        "WHEN NEW.event_key = '/c' BEGIN SELECT RAISE(ABORT, 'forced'); END"
+    )
+    connection.close()
+    with pytest.raises(sqlite3.IntegrityError, match="forced"):
+        store.record_known("s", ["/a", "/b", "/c"], START)
+    assert store.handled_keys("s") == set()
+    store.close()

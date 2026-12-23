@@ -41,8 +41,12 @@ mistake. `run --file` tells a `file_created` scenario which file to see; a
 `schedule` scenario runs as if it were due now. `--dry-run` shows the actions and
 sends nothing. `runs` shows the history.
 
-`serve` runs the `schedule` scenarios of a folder until it is stopped; it
-starts nothing while a file has problems. Ctrl+C (or Ctrl+Break) lets the
+`serve` runs the `schedule` and `file_created` scenarios of a folder until it
+is stopped; it starts nothing while a file has problems. Watched folders are
+scanned every 5 seconds. Files already there at a scenario's first scan start
+nothing; files that arrive later, also while `serve` is off, start one run
+each, once they stop changing. A file re-created under the same name starts
+nothing ([ADR-014](docs/adr/014-file-key-and-stop-request.md)). Ctrl+C (or Ctrl+Break) lets the
 current run finish and then stops; a second one stops at once, and the cut-off
 run is marked `interrupted`. While `serve` runs, `run` is refused. Rules for
 missed times and daylight saving: [ADR-011](docs/adr/011-schedule-rules-for-serve.md).

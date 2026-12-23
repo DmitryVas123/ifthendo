@@ -38,9 +38,11 @@ do:
 """
 
 
-def start(folder: Path, action_seconds: float, catch_up: bool) -> subprocess.Popen[str]:
+def start(
+    folder: Path, action_seconds: float, catch_up: bool, scenario: str | None = None
+) -> subprocess.Popen[str]:
     text = SCENARIO.format(catch_up=str(catch_up).lower())
-    (folder / "s.yaml").write_text(text, encoding="utf-8")
+    (folder / "s.yaml").write_text(scenario or text, encoding="utf-8")
     flags = 0
     if sys.platform == "win32":  # an if statement: mypy checks other systems too
         flags = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -67,6 +69,14 @@ def wait_for_line(process: subprocess.Popen[str], expected: str) -> None:
         if line.strip() == expected:
             return
     raise AssertionError(f"the process ended before printing {expected!r}")
+
+
+def wait_for_log(process: subprocess.Popen[str], ending: str) -> None:
+    assert process.stderr is not None
+    for line in process.stderr:
+        if line.rstrip().endswith(ending):
+            return
+    raise AssertionError(f"the process ended before logging {ending!r}")
 
 
 def finish(process: subprocess.Popen[str]) -> tuple[str, str]:
@@ -112,7 +122,7 @@ def test_a_second_ctrl_c_stops_at_once(tmp_path: Path) -> None:
 def test_stop_while_waiting_ends_without_a_run(tmp_path: Path) -> None:
     process = start(tmp_path, action_seconds=0, catch_up=False)
     assert process.stdout is not None
-    assert process.stdout.readline().startswith("serving 1 scheduled of 1")
+    assert process.stdout.readline().startswith("serving 1 scheduled and 0 folder")
     began = time.monotonic()
     press_ctrl_c(process)
     out, err = finish(process)
@@ -120,3 +130,31 @@ def test_stop_while_waiting_ends_without_a_run(tmp_path: Path) -> None:
     assert time.monotonic() - began < 10
     assert "stopped" in out
     assert runs(tmp_path) == []
+
+
+def test_a_file_that_arrived_while_the_service_was_off_runs_once(
+    tmp_path: Path,
+) -> None:
+    hikes = tmp_path / "hikes"
+    hikes.mkdir()
+    watch = (
+        "name: new-track\n"
+        f"when: {{ file_created: {{ path: '{hikes}', pattern: '*.gpx' }} }}\n"
+        "do:\n"
+        '  - http_request: { url: "http://localhost:9/never" }\n'
+    )
+    first = start(tmp_path, 0, False, watch)
+    wait_for_log(first, "new-track: first scan, 0 files recorded as known")
+    press_ctrl_c(first)
+    _, err = finish(first)
+    assert first.returncode == 0, err
+
+    (hikes / "a.gpx").write_text("track", encoding="utf-8")
+    second = start(tmp_path, 0, False, watch)
+    wait_for_line(second, "action done")  # after two scans, 5 s apart
+    press_ctrl_c(second)
+    _, err = finish(second)
+    assert second.returncode == 0, err
+    (run,) = runs(tmp_path)
+    assert run.state is RunState.SUCCEEDED
+    assert run.event.fields["file.name"] == "a.gpx"

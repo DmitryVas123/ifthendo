@@ -4,8 +4,10 @@
 
 ### Added
 
--   Folder scans with size and modification time from `os.stat`, and the
-    two-scan rule for complete files (ADR-005). Nothing uses them yet.
+-   `serve` watches the folders of `file_created` scenarios: every 5 seconds,
+    files present at the first scan are known, new complete files run once,
+    also those that arrived while the service was off (ADR-005, ADR-014,
+    ADR-015). Sizes come from `os.stat`, not the folder listing.
 -   `ifthendo serve PATH` runs scheduled scenarios until Ctrl+C or Ctrl+Break;
     the first lets the current run finish, the second stops at once.
 -   The service loop for schedules: leftover `pending` runs execute first,
